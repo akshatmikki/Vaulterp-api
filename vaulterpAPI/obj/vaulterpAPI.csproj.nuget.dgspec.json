@@ -1,23 +1,23 @@
 {
   "format": 1,
   "restore": {
-    "C:\\Users\\lenovo\\Desktop\\Ufirm\\VoltsERP_API 18 june\\vaulterpAPI\\vaulterpAPI.csproj": {}
+    "C:\\Users\\aksha\\Source\\Repos\\vaulterpAPI\\vaulterpAPI\\vaulterpAPI.csproj": {}
   },
   "projects": {
-    "C:\\Users\\lenovo\\Desktop\\Ufirm\\VoltsERP_API 18 june\\vaulterpAPI\\vaulterpAPI.csproj": {
+    "C:\\Users\\aksha\\Source\\Repos\\vaulterpAPI\\vaulterpAPI\\vaulterpAPI.csproj": {
       "version": "1.0.0",
       "restore": {
-        "projectUniqueName": "C:\\Users\\lenovo\\Desktop\\Ufirm\\VoltsERP_API 18 june\\vaulterpAPI\\vaulterpAPI.csproj",
+        "projectUniqueName": "C:\\Users\\aksha\\Source\\Repos\\vaulterpAPI\\vaulterpAPI\\vaulterpAPI.csproj",
         "projectName": "vaulterpAPI",
-        "projectPath": "C:\\Users\\lenovo\\Desktop\\Ufirm\\VoltsERP_API 18 june\\vaulterpAPI\\vaulterpAPI.csproj",
-        "packagesPath": "C:\\Users\\lenovo\\.nuget\\packages\\",
-        "outputPath": "C:\\Users\\lenovo\\Desktop\\Ufirm\\VoltsERP_API 18 june\\vaulterpAPI\\obj\\",
+        "projectPath": "C:\\Users\\aksha\\Source\\Repos\\vaulterpAPI\\vaulterpAPI\\vaulterpAPI.csproj",
+        "packagesPath": "C:\\Users\\aksha\\.nuget\\packages\\",
+        "outputPath": "C:\\Users\\aksha\\Source\\Repos\\vaulterpAPI\\vaulterpAPI\\obj\\",
         "projectStyle": "PackageReference",
         "fallbackFolders": [
           "C:\\Program Files (x86)\\Microsoft Visual Studio\\Shared\\NuGetPackages"
         ],
         "configFilePaths": [
-          "C:\\Users\\lenovo\\AppData\\Roaming\\NuGet\\NuGet.Config",
+          "C:\\Users\\aksha\\AppData\\Roaming\\NuGet\\NuGet.Config",
           "C:\\Program Files (x86)\\NuGet\\Config\\Microsoft.VisualStudio.FallbackLocation.config",
           "C:\\Program Files (x86)\\NuGet\\Config\\Microsoft.VisualStudio.Offline.config"
         ],
@@ -26,7 +26,6 @@
         ],
         "sources": {
           "C:\\Program Files (x86)\\Microsoft SDKs\\NuGetPackages\\": {},
-          "C:\\Program Files\\dotnet\\library-packs": {},
           "https://api.nuget.org/v3/index.json": {}
         },
         "frameworks": {
@@ -95,7 +94,7 @@
               "privateAssets": "all"
             }
           },
-          "runtimeIdentifierGraphPath": "C:\\Program Files\\dotnet\\sdk\\9.0.300\\RuntimeIdentifierGraph.json"
+          "runtimeIdentifierGraphPath": "C:\\Program Files\\dotnet\\sdk\\9.0.301\\RuntimeIdentifierGraph.json"
         }
       }
     }
