@@ -13,4 +13,9 @@
         public DateTime? LastLogin { get; set; }
         public DateTime CreatedOn { get; set; }
     }
+    public class ResetPasswordRequest
+    {
+        public string Email { get; set; } = "";
+    }
+
 }

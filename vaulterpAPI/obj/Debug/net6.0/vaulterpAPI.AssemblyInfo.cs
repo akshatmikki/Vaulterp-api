@@ -14,7 +14,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("vaulterpAPI")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+8246bf96825175211b3c09997dbe44ec8ac17766")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+0d8b5b3df4b109c798c1d069d15a9dbc8d0b5baf")]
 [assembly: System.Reflection.AssemblyProductAttribute("vaulterpAPI")]
 [assembly: System.Reflection.AssemblyTitleAttribute("vaulterpAPI")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

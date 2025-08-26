@@ -148,5 +148,56 @@ namespace vaulterpAPI.Controllers.Identity
                 return StatusCode(500, new { message = "Error deleting user", error = ex.Message });
             }
         }
+
+        [HttpPut("reset-password")]
+        public IActionResult ResetPassword([FromBody] ResetPasswordRequest request)
+        {
+            if (string.IsNullOrWhiteSpace(request.Email))
+            {
+                return BadRequest(new { message = "Email is required." });
+            }
+
+            try
+            {
+                string newPassword = "123456";
+                string hashedPassword = BCrypt.Net.BCrypt.HashPassword(newPassword);
+
+                using var conn = new NpgsqlConnection(GetConnectionString());
+                using var cmd = new NpgsqlCommand(@"
+            UPDATE identity.user 
+            SET password_hash = @password_hash, is_first_login = true 
+            WHERE LOWER(email) = LOWER(@Email) AND is_active = true", conn);
+
+                cmd.Parameters.AddWithValue("@password_hash", hashedPassword);
+                cmd.Parameters.AddWithValue("@Email", request.Email);
+
+                conn.Open();
+                int rowsAffected = cmd.ExecuteNonQuery();
+
+                if (rowsAffected > 0)
+                {
+                    return Ok(new
+                    {
+                        success = true,
+                        message = "Password reset to default successfully.",
+                        email = request.Email,
+                        newPassword = newPassword
+                    });
+                }
+                else
+                {
+                    return NotFound(new
+                    {
+                        success = false,
+                        message = "No active user found with the provided email."
+                    });
+                }
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new { message = "Error resetting password", error = ex.Message });
+            }
+        }
+
     }
 }

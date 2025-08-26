@@ -17,6 +17,12 @@ namespace vaulterpAPI.Models.work_order
         public DateTime? UpdatedOn { get; set; }
         public int? UpdatedBy { get; set; }
 
+        public DateTime? PoDate { get; set; }
+
+        public DateTime? DeliveryDate { get; set; }
+
+        public int? TotalDeliverable { get; set; }
+
         // Child Table
         public List<WorkOrderProduct>? Products { get; set; }
     }
@@ -33,4 +39,34 @@ namespace vaulterpAPI.Models.work_order
         public DateTime? UpdatedOn { get; set; }
         public int? UpdatedBy { get; set; }
     }
+
+    public class WorkOrderMilestone
+    {
+        public int Id { get; set; }
+        public int Woid { get; set; }
+        public DateTime Date { get; set; }
+        public int Target { get; set; }
+        public int? CreatedBy { get; set; }
+        public DateTime? CreatedOn { get; set; }
+        public int? UpdatedBy { get; set; }
+        public DateTime? UpdatedOn { get; set; }
+        public bool IsActive { get; set; } = true;
+    }
+
+    public class InternalWorkOrder
+    {
+        public int Id { get; set; }
+        public int Woid { get; set; }
+        public int Quantity { get; set; }
+        public int OfficeId { get; set; }
+        public DateTime DispatchDate { get; set; }
+        public int TotalDeliverable { get; set; }
+        public DateTime DeliveryDate { get; set; }
+        public bool IsActive { get; set; } = true;
+        public DateTime? CreatedOn { get; set; }
+        public string? CreatedBy { get; set; }
+        public DateTime? UpdatedOn { get; set; }
+        public string? UpdatedBy { get; set; }
+    }
+
 }

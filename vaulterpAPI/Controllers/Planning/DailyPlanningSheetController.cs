@@ -38,7 +38,7 @@ namespace vaulterpAPI.Controllers.Planning
                     EmployeeId = reader.GetInt32(reader.GetOrdinal("employee_id")),
                     OperationId = reader.GetInt32(reader.GetOrdinal("operation_id")),
                     AssetId = reader.GetInt32(reader.GetOrdinal("asset_id")),
-                    ItemId = reader.GetInt32(reader.GetOrdinal("item_id")),
+                    InternalWorkOrderId = reader.GetInt32(reader.GetOrdinal("internal_work_order_id")),
                     ShiftId = reader.GetInt32(reader.GetOrdinal("shift_id")),
                     Manpower = reader.GetInt32(reader.GetOrdinal("manpower")),
                     Target = reader["target"] as int?,
@@ -62,9 +62,9 @@ namespace vaulterpAPI.Controllers.Planning
             using var conn = new NpgsqlConnection(GetConnectionString());
             var query = @"
                 INSERT INTO planning.daily_planning_sheet 
-                (office_id, plan_date, employee_id, operation_id, asset_id, item_id, shift_id, manpower, target, achieved, backfeed, remarks, created_by, created_on)
+                (office_id, plan_date, employee_id, operation_id, asset_id, internal_work_order_id, shift_id, manpower, target, achieved, backfeed, remarks, created_by, created_on)
                 VALUES
-                (@office_id, @plan_date, @employee_id, @operation_id, @asset_id, @item_id, @shift_id, @manpower, @target, @achieved, @backfeed, @remarks, @created_by, NOW())
+                (@office_id, @plan_date, @employee_id, @operation_id, @asset_id, @internal_work_order_id, @shift_id, @manpower, @target, @achieved, @backfeed, @remarks, @created_by, NOW())
                 RETURNING id";
 
             using var cmd = new NpgsqlCommand(query, conn);
@@ -73,7 +73,7 @@ namespace vaulterpAPI.Controllers.Planning
             cmd.Parameters.AddWithValue("@employee_id", dto.EmployeeId);
             cmd.Parameters.AddWithValue("@operation_id", dto.OperationId);
             cmd.Parameters.AddWithValue("@asset_id", dto.AssetId);
-            cmd.Parameters.AddWithValue("@item_id", dto.ItemId);
+            cmd.Parameters.AddWithValue("@internal_work_order_id", dto.InternalWorkOrderId);
             cmd.Parameters.AddWithValue("@shift_id", dto.ShiftId);
             cmd.Parameters.AddWithValue("@manpower", dto.Manpower);
             cmd.Parameters.AddWithValue("@target", dto.Target ?? (object)DBNull.Value);
@@ -95,7 +95,7 @@ namespace vaulterpAPI.Controllers.Planning
             var query = @"
                 UPDATE planning.daily_planning_sheet SET 
                     plan_date = @plan_date, employee_id = @employee_id, operation_id = @operation_id, asset_id = @asset_id,
-                    item_id = @item_id, shift_id = @shift_id, manpower = @manpower, target = @target, achieved = @achieved,
+                    internal_work_order_id = @internal_work_order_id, shift_id = @shift_id, manpower = @manpower, target = @target, achieved = @achieved,
                     backfeed = @backfeed, remarks = @remarks, updated_by = @updated_by, updated_on = NOW()
                 WHERE id = @id";
 
@@ -105,7 +105,7 @@ namespace vaulterpAPI.Controllers.Planning
             cmd.Parameters.AddWithValue("@employee_id", dto.EmployeeId);
             cmd.Parameters.AddWithValue("@operation_id", dto.OperationId);
             cmd.Parameters.AddWithValue("@asset_id", dto.AssetId);
-            cmd.Parameters.AddWithValue("@item_id", dto.ItemId);
+            cmd.Parameters.AddWithValue("@internal_work_order_id", dto.InternalWorkOrderId);
             cmd.Parameters.AddWithValue("@shift_id", dto.ShiftId);
             cmd.Parameters.AddWithValue("@manpower", dto.Manpower);
             cmd.Parameters.AddWithValue("@target", dto.Target ?? (object)DBNull.Value);

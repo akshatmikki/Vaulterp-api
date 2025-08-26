@@ -199,5 +199,45 @@ namespace vaulterpAPI.Controllers.Employee
                 return StatusCode(500, new { message = "Error deleting mapping", error = ex.Message });
             }
         }
+
+        // ✅ Get all employees assigned to a specific operation
+        [HttpGet("employees-by-operation")]
+        public IActionResult GetEmployeesByOperation([FromQuery] int operationId)
+        {
+            try
+            {
+                List<dynamic> employees = new();
+
+                using var conn = new NpgsqlConnection(GetConnectionString());
+                conn.Open();
+
+                var cmd = new NpgsqlCommand(@"
+            SELECT eo.id AS mapping_id, eo.employee_id, e.employee_name, e.email
+            FROM master.employee_operation eo
+            JOIN master.employee_master e ON eo.employee_id = e.employee_id
+            WHERE eo.is_active = TRUE AND eo.operation_id = @operation_id", conn);
+
+                cmd.Parameters.AddWithValue("@operation_id", operationId);
+
+                using var reader = cmd.ExecuteReader();
+                while (reader.Read())
+                {
+                    employees.Add(new
+                    {
+                        MappingId = (int)reader["mapping_id"],
+                        EmployeeId = (int)reader["employee_id"],
+                        EmployeeName = reader["employee_name"]?.ToString(),
+                        Email = reader["email"]?.ToString()
+                    });
+                }
+
+                return Ok(employees);
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new { message = "Error fetching employees for operation", error = ex.Message });
+            }
+        }
+
     }
 }

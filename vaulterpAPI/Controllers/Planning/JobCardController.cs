@@ -1,240 +1,253 @@
 ﻿using Microsoft.AspNetCore.Mvc;
 using Npgsql;
-using vaulterpAPI.Models.Employee;
 using vaulterpAPI.Models.Planning;
 
-namespace vaulterpAPI.Controllers
+namespace vaulterpAPI.Controllers.Planning
 {
     [ApiController]
-    [Route("api/[controller]")]
+    [Route("api/planning/[controller]")]
     public class JobCardController : ControllerBase
     {
         private readonly IConfiguration _configuration;
-
         public JobCardController(IConfiguration configuration)
         {
             _configuration = configuration;
         }
 
-
-        [HttpPost("job_card")]//220725
-        public IActionResult PostJobCard([FromBody] JobCard detail)
-        {
-            using (NpgsqlConnection conn = new NpgsqlConnection(GetConnectionString()))
-            {
-                string query = @"
-    INSERT INTO Planning.job_card
-    (order_no, is_code, date, asset_id, shift_id, operation_id, size, no_dia_of_stands,
-     shape, is_compacted, compound, color, thickness, length, no_dia_of_am_wire,
-     pay_off_dno, take_up_drum_size, embrossing, remark, created_by, created_on, updated_by, updated_on, office_id)
-    VALUES
-    (@order_no, @is_code, @date, @asset_id, @shift_id, @operation_id, @size, @no_dia_of_stands,
-     @shape, @is_compacted, @compound, @color, @thickness, @length, @no_dia_of_am_wire,
-     @pay_off_dno, @take_up_drum_size, @embrossing, @remark, @created_by, @created_on, @updated_by, @updated_on, @office_id)";
-
-                using (NpgsqlCommand cmd = new NpgsqlCommand(query, conn))
-                {
-                    cmd.Parameters.AddWithValue("@order_no", (object?)detail.OrderNo ?? DBNull.Value);
-                    cmd.Parameters.AddWithValue("@is_code", (object?)detail.IsCode ?? DBNull.Value);
-                    cmd.Parameters.AddWithValue("@date", detail.Date);
-                    cmd.Parameters.AddWithValue("@asset_id", detail.AssetId);
-                    cmd.Parameters.AddWithValue("@shift_id", detail.ShiftId);
-                    cmd.Parameters.AddWithValue("@operation_id", detail.OperationId);
-                    cmd.Parameters.AddWithValue("@size", (object?)detail.Size ?? DBNull.Value);
-                    cmd.Parameters.AddWithValue("@no_dia_of_stands", (object?)detail.NoDiaOfStands ?? DBNull.Value);
-                    cmd.Parameters.AddWithValue("@shape", (object?)detail.Shape ?? DBNull.Value);
-                    cmd.Parameters.AddWithValue("@is_compacted", detail.IsCompacted);
-                    cmd.Parameters.AddWithValue("@compound", (object?)detail.Compound ?? DBNull.Value);
-                    cmd.Parameters.AddWithValue("@color", (object?)detail.Color ?? DBNull.Value);
-                    cmd.Parameters.AddWithValue("@thickness", (object?)detail.Thickness ?? DBNull.Value);
-                    cmd.Parameters.AddWithValue("@length", (object?)detail.Length ?? DBNull.Value);
-                    cmd.Parameters.AddWithValue("@no_dia_of_am_wire", (object?)detail.NoDiaOfAmWire ?? DBNull.Value);
-
-                    cmd.Parameters.AddWithValue("@pay_off_dno", (object?)detail.PayOffDno ?? DBNull.Value);
-                    cmd.Parameters.AddWithValue("@take_up_drum_size", (object?)detail.TakeUpDrumSize ?? DBNull.Value);
-                    cmd.Parameters.AddWithValue("@embrossing", (object?)detail.Embrossing ?? DBNull.Value);
-                    cmd.Parameters.AddWithValue("@remark", (object?)detail.Remark ?? DBNull.Value);
-                    cmd.Parameters.AddWithValue("@created_by", detail.CreatedBy);
-                    cmd.Parameters.AddWithValue("@created_on", detail.CreatedOn);
-                    cmd.Parameters.AddWithValue("@updated_by", (object?)detail.UpdatedBy ?? DBNull.Value);
-                    cmd.Parameters.AddWithValue("@updated_on", (object?)detail.UpdatedOn ?? DBNull.Value);
-                    cmd.Parameters.AddWithValue("@office_id", detail.OfficeId);
-
-
-                    conn.Open();
-                    int rowsAffected = cmd.ExecuteNonQuery();
-
-                    return Ok(new { message = $"{rowsAffected} record inserted successfully." });
-                }
-            }
-        }
-
-
-        [HttpGet("job_card")]
-        public IActionResult GetJobCards([FromQuery] int? officeId = null)
-        {
-            List<JobCard> jobCards = new List<JobCard>();
-
-            using (NpgsqlConnection conn = new NpgsqlConnection(GetConnectionString()))
-            {
-                string query = @"SELECT id, order_no, is_code, date, asset_id, shift_id, operation_id, size, 
-                                no_dia_of_stands, shape, is_compacted, compound, color, thickness, length, 
-                                no_dia_of_am_wire, pay_off_dno, take_up_drum_size, embrossing, remark, 
-                                created_by, created_on, updated_by, updated_on, office_id
-                         FROM Planning.job_card
-                         WHERE is_deleted = false " +
-                                 (officeId.HasValue ? " AND office_id = @OfficeId" : "");
-
-                using (NpgsqlCommand cmd = new NpgsqlCommand(query, conn))
-                {
-                    if (officeId.HasValue)
-                        cmd.Parameters.AddWithValue("@OfficeId", officeId.Value);
-
-                    conn.Open();
-                    using (NpgsqlDataReader reader = cmd.ExecuteReader())
-                    {
-                        while (reader.Read())
-                        {
-                            JobCard jobCard = new JobCard
-                            {
-                                Id = reader.GetInt32(0),
-                                OrderNo = reader["order_no"]?.ToString(),
-                                IsCode = reader["is_code"]?.ToString(),
-                                Date = reader.GetDateTime(reader.GetOrdinal("date")),
-                                AssetId = reader.GetInt32(reader.GetOrdinal("asset_id")),
-                                ShiftId = reader.GetInt32(reader.GetOrdinal("shift_id")),
-                                OperationId = reader.GetInt32(reader.GetOrdinal("operation_id")),
-                                Size = reader["size"] != DBNull.Value ? Convert.ToInt32(reader["size"]) : null,
-                                NoDiaOfStands = reader["no_dia_of_stands"]?.ToString(),
-                                Shape = reader["shape"]?.ToString(),
-                                IsCompacted = reader.GetBoolean(reader.GetOrdinal("is_compacted")),
-                                Compound = reader["compound"]?.ToString(),
-                                Color = reader["color"]?.ToString(),
-                                Thickness = reader["thickness"]?.ToString(),
-                                Length = reader["length"]?.ToString(),
-                                NoDiaOfAmWire = reader["no_dia_of_am_wire"]?.ToString(),
-                                PayOffDno = reader["pay_off_dno"]?.ToString(),
-                                TakeUpDrumSize = reader["take_up_drum_size"]?.ToString(),
-                                Embrossing = reader["embrossing"]?.ToString(),
-                                Remark = reader["remark"]?.ToString(),
-                                CreatedBy = reader.GetInt32(reader.GetOrdinal("created_by")),
-                                CreatedOn = reader.GetDateTime(reader.GetOrdinal("created_on")),
-                                UpdatedBy = reader["updated_by"] != DBNull.Value ? Convert.ToInt32(reader["updated_by"]) : null,
-                                UpdatedOn = reader["updated_on"] != DBNull.Value ? Convert.ToDateTime(reader["updated_on"]) : null,
-                                OfficeId = reader.GetInt32(reader.GetOrdinal("office_id")),
-                            };
-
-                            jobCards.Add(jobCard);
-                        }
-                    }
-                }
-            }
-
-            return Ok(jobCards);
-        }
-
         private string GetConnectionString() =>
             _configuration.GetConnectionString("DefaultConnection");
 
-        [HttpPut("job_card/{id}")] //220725
-        public IActionResult UpdateJobCard(int id, [FromBody] JobCard jobCard)
+        // ✅ GET all by officeId
+        [HttpGet]
+        public async Task<IActionResult> GetAllByOffice([FromQuery] int officeId)
         {
-            if (id != jobCard.Id)
-                return BadRequest("ID mismatch.");
+            var list = new List<JobCardDto>();
+            using var conn = new NpgsqlConnection(GetConnectionString());
+            var query = "SELECT * FROM planning.job_card WHERE office_id = @office_id AND is_active = TRUE";
+            using var cmd = new NpgsqlCommand(query, conn);
+            cmd.Parameters.AddWithValue("@office_id", officeId);
 
-            using (NpgsqlConnection conn = new NpgsqlConnection(GetConnectionString()))
+            await conn.OpenAsync();
+            using var reader = await cmd.ExecuteReaderAsync();
+            while (await reader.ReadAsync())
             {
-                string query = @"
-UPDATE Planning.job_card
-SET order_no = @OrderNo,
-    is_code = @IsCode,
-    date = @Date,
-    asset_id = @AssetId,
-    shift_id = @ShiftId,
-    operation_id = @OperationId,
-    size = @Size,
-    no_dia_of_stands = @NoDiaOfStands,
-    shape = @Shape,
-    is_compacted = @IsCompacted,
-    compound = @Compound,
-    color = @Color,
-    thickness = @Thickness,
-    length = @Length,
-    no_dia_of_am_wire = @NoDiaOfAmWire,
-    pay_off_dno = @PayOffDno,
-    take_up_drum_size = @TakeUpDrumSize,
-    embrossing = @Embrossing,
-    remark = @Remark,
-    updated_by = @UpdatedBy,
-    updated_on = @UpdatedOn,
-    office_id = @OfficeId
-WHERE id = @Id";
-
-                using (NpgsqlCommand cmd = new NpgsqlCommand(query, conn))
+                list.Add(new JobCardDto
                 {
-                    cmd.Parameters.AddWithValue("@Id", id);
-                    cmd.Parameters.AddWithValue("@OrderNo", jobCard.OrderNo ?? (object)DBNull.Value);
-                    cmd.Parameters.AddWithValue("@IsCode", jobCard.IsCode ?? (object)DBNull.Value);
-                    cmd.Parameters.AddWithValue("@Date", jobCard.Date);
-                    cmd.Parameters.AddWithValue("@AssetId", jobCard.AssetId);
-                    cmd.Parameters.AddWithValue("@ShiftId", jobCard.ShiftId);
-                    cmd.Parameters.AddWithValue("@OperationId", jobCard.OperationId);
-                    cmd.Parameters.AddWithValue("@Size", jobCard.Size ?? (object)DBNull.Value);
-                    cmd.Parameters.AddWithValue("@NoDiaOfStands", jobCard.NoDiaOfStands ?? (object)DBNull.Value);
-                    cmd.Parameters.AddWithValue("@Shape", jobCard.Shape ?? (object)DBNull.Value);
-                    cmd.Parameters.AddWithValue("@IsCompacted", jobCard.IsCompacted);
-                    cmd.Parameters.AddWithValue("@Compound", jobCard.Compound ?? (object)DBNull.Value);
-                    cmd.Parameters.AddWithValue("@Color", jobCard.Color ?? (object)DBNull.Value);
-                    cmd.Parameters.AddWithValue("@Thickness", jobCard.Thickness ?? (object)DBNull.Value);
-                    cmd.Parameters.AddWithValue("@Length", jobCard.Length ?? (object)DBNull.Value);
-                    cmd.Parameters.AddWithValue("@NoDiaOfAmWire", jobCard.NoDiaOfAmWire ?? (object)DBNull.Value);
-                    cmd.Parameters.AddWithValue("@PayOffDno", jobCard.PayOffDno ?? (object)DBNull.Value);
-                    cmd.Parameters.AddWithValue("@TakeUpDrumSize", jobCard.TakeUpDrumSize ?? (object)DBNull.Value);
-                    cmd.Parameters.AddWithValue("@Embrossing", jobCard.Embrossing ?? (object)DBNull.Value);
-                    cmd.Parameters.AddWithValue("@Remark", jobCard.Remark ?? (object)DBNull.Value);
-                    cmd.Parameters.AddWithValue("@UpdatedBy", jobCard.UpdatedBy ?? (object)DBNull.Value);
-                    cmd.Parameters.AddWithValue("@UpdatedOn", jobCard.UpdatedOn ?? DateTime.Now);
-                    cmd.Parameters.AddWithValue("@OfficeId", jobCard.OfficeId);
-
-                    conn.Open();
-                    int rowsAffected = cmd.ExecuteNonQuery();
-
-                    if (rowsAffected > 0)
-                        return Ok("JobCard updated successfully.");
-                    else
-                        return NotFound("JobCard not found.");
-                }
+                    Id = reader.GetInt32(reader.GetOrdinal("id")),
+                    InternalWo = reader.IsDBNull(reader.GetOrdinal("internal_wo")) ? null : reader.GetInt32(reader.GetOrdinal("internal_wo")),
+                    IsCode = reader.IsDBNull(reader.GetOrdinal("is_code")) ? null : reader.GetString(reader.GetOrdinal("is_code")),
+                    Date = reader.IsDBNull(reader.GetOrdinal("date")) ? null : reader.GetDateTime(reader.GetOrdinal("date")),
+                    ShiftId = reader.IsDBNull(reader.GetOrdinal("shift_id")) ? null : reader.GetInt32(reader.GetOrdinal("shift_id")),
+                    AssetId = reader.IsDBNull(reader.GetOrdinal("asset_id")) ? null : reader.GetInt32(reader.GetOrdinal("asset_id")),
+                    ItemId = reader.IsDBNull(reader.GetOrdinal("item_id")) ? null : reader.GetInt32(reader.GetOrdinal("item_id")),
+                    Compected = reader.IsDBNull(reader.GetOrdinal("compected")) ? null : reader.GetInt32(reader.GetOrdinal("compected")),
+                    NoDiaOfAmWire = reader.IsDBNull(reader.GetOrdinal("no_dia_of_am_wire")) ? null : reader.GetString(reader.GetOrdinal("no_dia_of_am_wire")),
+                    PayOffDNo = reader.IsDBNull(reader.GetOrdinal("pay_off_d_no")) ? null : reader.GetString(reader.GetOrdinal("pay_off_d_no")),
+                    TakeUpDrumSize = reader.IsDBNull(reader.GetOrdinal("take_up_drum_size")) ? null : reader.GetString(reader.GetOrdinal("take_up_drum_size")),
+                    Embrossing = reader.IsDBNull(reader.GetOrdinal("embrossing")) ? null : reader.GetString(reader.GetOrdinal("embrossing")),
+                    Remark = reader.IsDBNull(reader.GetOrdinal("remark")) ? null : reader.GetString(reader.GetOrdinal("remark")),
+                    IsActive = reader.IsDBNull(reader.GetOrdinal("is_active")) ? null : reader.GetBoolean(reader.GetOrdinal("is_active")),
+                    OfficeId = reader.IsDBNull(reader.GetOrdinal("office_id")) ? null : reader.GetInt32(reader.GetOrdinal("office_id")),
+                    CreatedBy = reader.IsDBNull(reader.GetOrdinal("created_by")) ? null : reader.GetInt32(reader.GetOrdinal("created_by")),
+                    CreatedOn = reader.IsDBNull(reader.GetOrdinal("created_on")) ? null : reader.GetDateTime(reader.GetOrdinal("created_on")),
+                    UpdatedBy = reader.IsDBNull(reader.GetOrdinal("updated_by")) ? null : reader.GetInt32(reader.GetOrdinal("updated_by")),
+                    UpdatedOn = reader.IsDBNull(reader.GetOrdinal("updated_on")) ? null : reader.GetDateTime(reader.GetOrdinal("updated_on")),
+                    OperationId = reader.IsDBNull(reader.GetOrdinal("operation_id")) ? null : reader.GetInt32(reader.GetOrdinal("operation_id"))
+                });
             }
+
+            return Ok(list);
+        }
+
+        [HttpPost]
+        public async Task<IActionResult> Create([FromBody] JobCardDto dto)
+        {
+            using var conn = new NpgsqlConnection(GetConnectionString());
+            await conn.OpenAsync();
+            using var tx = await conn.BeginTransactionAsync();
+
+            try
+            {
+                var query = @"
+            INSERT INTO planning.job_card
+            (internal_wo, is_code, date, shift_id, asset_id, item_id, compected, no_dia_of_am_wire,
+             pay_off_d_no, take_up_drum_size, embrossing, remark, is_active, office_id, created_by,
+             created_on, updated_by, updated_on, operation_id)
+            VALUES
+            (@internal_wo, @is_code, @date, @shift_id, @asset_id, @item_id, @compected, @no_dia_of_am_wire,
+             @pay_off_d_no, @take_up_drum_size, @embrossing, @remark, TRUE, @office_id, @created_by,
+             NOW(), @updated_by, NOW(), @operation_id)";
+
+                using var cmd = new NpgsqlCommand(query, conn, tx);
+                cmd.Parameters.AddWithValue("@internal_wo", (object?)dto.InternalWo ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("@is_code", (object?)dto.IsCode ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("@date", (object?)dto.Date ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("@shift_id", (object?)dto.ShiftId ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("@asset_id", (object?)dto.AssetId ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("@item_id", (object?)dto.ItemId ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("@compected", (object?)dto.Compected ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("@no_dia_of_am_wire", (object?)dto.NoDiaOfAmWire ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("@pay_off_d_no", (object?)dto.PayOffDNo ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("@take_up_drum_size", (object?)dto.TakeUpDrumSize ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("@embrossing", (object?)dto.Embrossing ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("@remark", (object?)dto.Remark ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("@office_id", (object?)dto.OfficeId ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("@created_by", (object?)dto.CreatedBy ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("@updated_by", (object?)dto.UpdatedBy ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("@operation_id", (object?)dto.OperationId ?? DBNull.Value);
+
+                await cmd.ExecuteNonQueryAsync();
+
+                await tx.CommitAsync();
+            }
+            catch
+            {
+                await tx.RollbackAsync();
+                throw;
+            }
+
+            return await GetAllByOffice(dto.OfficeId ?? 0);
         }
 
 
-        [HttpDelete("job_card/{id}")]//220725
-        public IActionResult DeleteJobCard(int id)
+        // ✅ PUT by Id (update single row)
+        [HttpPut("by-id/{id}")]
+        public async Task<IActionResult> UpdateById(int id, [FromBody] JobCardDto dto)
         {
-            using (NpgsqlConnection conn = new NpgsqlConnection(GetConnectionString()))
-            {
-                string query = @"UPDATE Planning.job_card 
-                 SET is_deleted = true, updated_on = CURRENT_TIMESTAMP 
-                 WHERE id = @Id";
+            if (dto == null)
+                return BadRequest(new { message = "Invalid data" });
 
-                using (NpgsqlCommand cmd = new NpgsqlCommand(query, conn))
-                {
-                    cmd.Parameters.AddWithValue("@Id", id);
+            using var conn = new NpgsqlConnection(GetConnectionString());
+            await conn.OpenAsync();
 
-                    conn.Open();
-                    int rowsAffected = cmd.ExecuteNonQuery();
-                    conn.Close();
+            var query = @"
+        UPDATE planning.job_card
+        SET internal_wo = @internal_wo,
+            is_code = @is_code,
+            date = @date,
+            shift_id = @shift_id,
+            asset_id = @asset_id,
+            item_id = @item_id,
+            compected = @compected,
+            no_dia_of_am_wire = @no_dia_of_am_wire,
+            pay_off_d_no = @pay_off_d_no,
+            take_up_drum_size = @take_up_drum_size,
+            embrossing = @embrossing,
+            remark = @remark,
+            office_id = @office_id,
+            updated_by = @updated_by,
+            updated_on = NOW(),
+            operation_id = @operation_id
+        WHERE id = @id AND is_active = TRUE";
 
-                    if (rowsAffected == 0)
-                        return NotFound("No record found with the given ID.");
+            using var cmd = new NpgsqlCommand(query, conn);
+            cmd.Parameters.AddWithValue("@id", id);
+            cmd.Parameters.AddWithValue("@internal_wo", (object?)dto.InternalWo ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@is_code", (object?)dto.IsCode ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@date", (object?)dto.Date ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@shift_id", (object?)dto.ShiftId ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@asset_id", (object?)dto.AssetId ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@item_id", (object?)dto.ItemId ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@compected", (object?)dto.Compected ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@no_dia_of_am_wire", (object?)dto.NoDiaOfAmWire ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@pay_off_d_no", (object?)dto.PayOffDNo ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@take_up_drum_size", (object?)dto.TakeUpDrumSize ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@embrossing", (object?)dto.Embrossing ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@remark", (object?)dto.Remark ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@office_id", (object?)dto.OfficeId ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@updated_by", (object?)dto.UpdatedBy ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@operation_id", (object?)dto.OperationId ?? DBNull.Value);
 
-                    return Ok($"Record with ID {id} marked as true.");
-                }
-            }
+            var rows = await cmd.ExecuteNonQueryAsync();
+
+            if (rows == 0)
+                return NotFound(new { message = $"No active JobCard found with id = {id}" });
+
+            return Ok(new { message = $"JobCard with id {id} updated successfully" });
         }
 
+        // ✅ DELETE by internal_wo (soft delete)
+        // ✅ DELETE by Id (soft delete single row)
+        [HttpDelete("by-id/{id}")]
+        public async Task<IActionResult> DeleteById(int id)
+        {
+            using var conn = new NpgsqlConnection(GetConnectionString());
+            await conn.OpenAsync();
 
+            var query = @"
+        UPDATE planning.job_card
+        SET is_active = FALSE, updated_on = NOW()
+        WHERE id = @id AND is_active = TRUE";
 
+            using var cmd = new NpgsqlCommand(query, conn);
+            cmd.Parameters.AddWithValue("@id", id);
+
+            var rows = await cmd.ExecuteNonQueryAsync();
+
+            if (rows == 0)
+                return NotFound(new { message = $"No active JobCard found with id = {id}" });
+
+            return Ok(new { message = $"JobCard with id {id} deleted successfully" });
+        }
+
+        // ✅ GET all JobCard IDs by internal work order
+        [HttpGet("by-internal-wo/{internalWo}")]
+        public async Task<IActionResult> GetIdsByInternalWo(int internalWo)
+        {
+            var ids = new List<int>();
+            using var conn = new NpgsqlConnection(GetConnectionString());
+            var query = "SELECT id FROM planning.job_card WHERE internal_wo = @internal_wo AND is_active = TRUE";
+            using var cmd = new NpgsqlCommand(query, conn);
+            cmd.Parameters.AddWithValue("@internal_wo", internalWo);
+
+            await conn.OpenAsync();
+            using var reader = await cmd.ExecuteReaderAsync();
+            while (await reader.ReadAsync())
+            {
+                ids.Add(reader.GetInt32(reader.GetOrdinal("id")));
+            }
+
+            if (ids.Count == 0)
+                return NotFound(new { message = $"No active JobCards found for internal_wo = {internalWo}" });
+
+            return Ok(ids);
+        }
+
+        // ✅ GET all Operations linked to a JobCard
+        [HttpGet("operations/by-jobcard/{jobCardId}")]
+        public async Task<IActionResult> GetOperationsByJobCard(int jobCardId)
+        {
+            var operations = new List<object>();
+
+            using var conn = new NpgsqlConnection(GetConnectionString());
+            await conn.OpenAsync();
+
+            // 🔍 This assumes you have a table `planning.operation` with at least id & name
+            var query = @"
+        SELECT o.operation_id, o.operation_name, o.description
+        FROM master.operation_master o
+        INNER JOIN planning.job_card jc ON jc.operation_id = o.operation_id
+        WHERE jc.id = @jobCardId AND jc.is_active = TRUE";
+
+            using var cmd = new NpgsqlCommand(query, conn);
+            cmd.Parameters.AddWithValue("@jobCardId", jobCardId);
+
+            using var reader = await cmd.ExecuteReaderAsync();
+            while (await reader.ReadAsync())
+            {
+                operations.Add(new
+                {
+                    Id = reader.GetInt32(reader.GetOrdinal("operation_id")),
+                    Name = reader.IsDBNull(reader.GetOrdinal("operation_name")) ? null : reader.GetString(reader.GetOrdinal("operation_name")),
+                    Description = reader.IsDBNull(reader.GetOrdinal("description")) ? null : reader.GetString(reader.GetOrdinal("description"))
+                });
+            }
+
+            if (operations.Count == 0)
+                return NotFound(new { message = $"No operations found for JobCard ID = {jobCardId}" });
+
+            return Ok(operations);
+        }
 
     }
 }

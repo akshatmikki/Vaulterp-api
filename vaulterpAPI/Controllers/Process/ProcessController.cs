@@ -20,6 +20,7 @@ namespace vaulterpAPI.Controllers.Process
             return new NpgsqlConnection(_configuration.GetConnectionString("DefaultConnection"));
         }
 
+        // CREATE
         [HttpPost("create")]
         public async Task<IActionResult> CreateProcessWithOperations([FromBody] ProcessWithOperationsDto data)
         {
@@ -32,14 +33,13 @@ namespace vaulterpAPI.Controllers.Process
                 const string insertProcess = @"
                     INSERT INTO master.process_master
                     (process_name, office_id, is_active, created_by, created_on)
-                    VALUES (@name, @office, true, @createdBy, CURRENT_TIMESTAMP)
+                    VALUES (@name, @office, true, @created_by, CURRENT_TIMESTAMP)
                     RETURNING process_id";
 
                 var processCmd = new NpgsqlCommand(insertProcess, conn, transaction);
                 processCmd.Parameters.AddWithValue("@name", data.ProcessName);
                 processCmd.Parameters.AddWithValue("@office", data.OfficeId);
-                processCmd.Parameters.AddWithValue("@createdBy", data.CreatedBy);
-
+                processCmd.Parameters.AddWithValue("@created_by", data.CreatedBy);
                 var processId = (int)await processCmd.ExecuteScalarAsync();
 
                 foreach (var op in data.Operations)
@@ -47,25 +47,19 @@ namespace vaulterpAPI.Controllers.Process
                     const string insertOp = @"
                         INSERT INTO planning.process_operations
                         (process_id, operation_id, step_order, office_id, is_active, created_by, created_on)
-                        VALUES (@pid, @opid, @step, @office, true, @createdBy, CURRENT_TIMESTAMP)";
+                        VALUES (@pid, @opid, @step, @office, true, @created_by, CURRENT_TIMESTAMP)";
 
                     var opCmd = new NpgsqlCommand(insertOp, conn, transaction);
                     opCmd.Parameters.AddWithValue("@pid", processId);
                     opCmd.Parameters.AddWithValue("@opid", op.OperationId);
                     opCmd.Parameters.AddWithValue("@step", op.StepOrder);
                     opCmd.Parameters.AddWithValue("@office", data.OfficeId);
-                    opCmd.Parameters.AddWithValue("@createdBy", data.CreatedBy);
-
+                    opCmd.Parameters.AddWithValue("@created_by", data.CreatedBy);
                     await opCmd.ExecuteNonQueryAsync();
                 }
 
                 await transaction.CommitAsync();
-
-                return Ok(new
-                {
-                    Message = "Process and operations created successfully",
-                    ProcessId = processId
-                });
+                return Ok(new { Message = "Process and operations created successfully", ProcessId = processId });
             }
             catch (Exception ex)
             {
@@ -74,215 +68,124 @@ namespace vaulterpAPI.Controllers.Process
             }
         }
 
-        [HttpGet("all")]
-        public async Task<IActionResult> GetAllProcessesByOffice([FromQuery] int officeId)
+        // GET BY ID
+        [HttpGet("{processId}")]
+        public async Task<IActionResult> GetProcessById(int processId)
         {
             await using var conn = GetConnection();
             await conn.OpenAsync();
 
-            var results = new List<ProcessWithOperationsDto>();
+            const string query = @"
+                SELECT 
+                    pm.process_id,
+                    pm.process_name,
+                    pm.office_id,
+                    COALESCE(pm.created_by, 0),
+                    COALESCE(pm.updated_by, 0),
+                    po.operation_id,
+                    po.step_order
+                FROM master.process_master pm
+                LEFT JOIN planning.process_operations po 
+                    ON pm.process_id = po.process_id AND po.is_active = true
+                WHERE pm.process_id = @processId AND pm.is_active = true";
 
-            try
+            var cmd = new NpgsqlCommand(query, conn);
+            cmd.Parameters.AddWithValue("@processId", processId);
+
+            ProcessWithOperationsDto result = null;
+            var operations = new List<OperationDto>();
+
+            await using var reader = await cmd.ExecuteReaderAsync();
+            while (await reader.ReadAsync())
             {
-                // Step 1: Get all active processes for the given office
-                const string processQuery = @"
-            SELECT process_id, process_name, office_id, created_by
-            FROM master.process_master
-            WHERE is_active = true AND office_id = @officeId";
-
-                var processCmd = new NpgsqlCommand(processQuery, conn);
-                processCmd.Parameters.AddWithValue("@officeId", officeId);
-                var processReader = await processCmd.ExecuteReaderAsync();
-
-                var processDict = new Dictionary<int, ProcessWithOperationsDto>();
-
-                while (await processReader.ReadAsync())
+                if (result == null)
                 {
-                    var processId = processReader.GetInt32(0);
-
-                    processDict[processId] = new ProcessWithOperationsDto
+                    result = new ProcessWithOperationsDto
                     {
-                        ProcessName = processReader.GetString(1),
-                        OfficeId = processReader.GetInt32(2),
-                        CreatedBy = processReader.GetInt32(3),
-                        Operations = new List<OperationDto>()
+                        ProcessId = reader.GetInt32(0),
+                        ProcessName = reader.GetString(1),
+                        OfficeId = reader.GetInt32(2),
+                        CreatedBy = reader.GetInt32(3),
+                        UpdatedBy = reader.GetInt32(4),
+                        Operations = operations
                     };
                 }
 
-                await processReader.CloseAsync();
-
-                if (processDict.Count == 0)
-                    return Ok(results); // No processes found
-
-                // Step 2: Get all active operations for those processes
-                const string operationsQuery = @"
-            SELECT process_id, operation_id, step_order
-            FROM planning.process_operations
-            WHERE is_active = true AND office_id = @officeId";
-
-                var opsCmd = new NpgsqlCommand(operationsQuery, conn);
-                opsCmd.Parameters.AddWithValue("@officeId", officeId);
-                var opsReader = await opsCmd.ExecuteReaderAsync();
-
-                while (await opsReader.ReadAsync())
+                if (!reader.IsDBNull(5))
                 {
-                    var processId = opsReader.GetInt32(0);
-                    if (processDict.ContainsKey(processId))
+                    operations.Add(new OperationDto
                     {
-                        processDict[processId].Operations.Add(new OperationDto
-                        {
-                            OperationId = opsReader.GetInt32(1),
-                            StepOrder = opsReader.GetInt32(2)
-                        });
-                    }
-                }
-
-                results.AddRange(processDict.Values);
-
-                return Ok(results);
-            }
-            catch (Exception ex)
-            {
-                return StatusCode(500, new { Error = ex.Message });
-            }
-        }
-
-        [HttpGet("{processId}")]
-        public async Task<IActionResult> GetProcessWithOperations(int processId)
-        {
-            await using var conn = GetConnection();
-            await conn.OpenAsync();
-
-            var result = new ProcessWithOperationsDto();
-            result.Operations = new List<OperationDto>();
-
-            try
-            {
-                // Step 1: Fetch process_master
-                const string processQuery = @"
-            SELECT process_name, office_id, created_by
-            FROM master.process_master
-            WHERE is_active = true AND process_id = @pid";
-
-                var processCmd = new NpgsqlCommand(processQuery, conn);
-                processCmd.Parameters.AddWithValue("@pid", processId);
-
-                await using var processReader = await processCmd.ExecuteReaderAsync();
-
-                if (!processReader.HasRows)
-                    return NotFound($"Process with ID {processId} not found.");
-
-                if (await processReader.ReadAsync())
-                {
-                    result.ProcessName = processReader.GetString(0);
-                    result.OfficeId = processReader.GetInt32(1);
-                    result.CreatedBy = processReader.GetInt32(2);
-                }
-
-                await processReader.CloseAsync(); // Close before issuing a new command
-
-                // Step 2: Fetch process_operations
-                const string opsQuery = @"
-            SELECT operation_id, step_order
-            FROM planning.process_operations
-            WHERE is_active = true AND process_id = @pid
-            ORDER BY step_order";
-
-                var opsCmd = new NpgsqlCommand(opsQuery, conn);
-                opsCmd.Parameters.AddWithValue("@pid", processId);
-
-                await using var opsReader = await opsCmd.ExecuteReaderAsync();
-
-                while (await opsReader.ReadAsync())
-                {
-                    result.Operations.Add(new OperationDto
-                    {
-                        OperationId = opsReader.GetInt32(0),
-                        StepOrder = opsReader.GetInt32(1)
+                        OperationId = reader.GetInt32(5),
+                        StepOrder = reader.GetInt32(6)
                     });
                 }
+            }
 
-                return Ok(result);
-            }
-            catch (Exception ex)
-            {
-                return StatusCode(500, new { Error = ex.Message });
-            }
+            if (result == null)
+                return NotFound(new { message = "No process found" });
+
+            return Ok(result);
         }
 
-        [HttpPut("{processId}")]
-        public async Task<IActionResult> UpdateProcessOperations(int processId, [FromBody] ProcessWithOperationsDto data)
+        // GET ALL BY OFFICE
+        [HttpGet("office/{officeId}")]
+        public async Task<IActionResult> GetProcessesByOfficeId(int officeId)
         {
             await using var conn = GetConnection();
             await conn.OpenAsync();
-            await using var transaction = await conn.BeginTransactionAsync();
 
-            try
+            const string query = @"
+                SELECT 
+                    pm.process_id,
+                    pm.process_name,
+                    pm.office_id,
+                    COALESCE(pm.created_by, 0),
+                    COALESCE(pm.updated_by, 0),
+                    po.operation_id,
+                    po.step_order
+                FROM master.process_master pm
+                LEFT JOIN planning.process_operations po 
+                    ON pm.process_id = po.process_id AND po.is_active = true
+                WHERE pm.office_id = @officeId AND pm.is_active = true
+                ORDER BY pm.process_id, po.step_order";
+
+            var cmd = new NpgsqlCommand(query, conn);
+            cmd.Parameters.AddWithValue("@officeId", officeId);
+
+            var processes = new Dictionary<int, ProcessWithOperationsDto>();
+
+            await using var reader = await cmd.ExecuteReaderAsync();
+            while (await reader.ReadAsync())
             {
-                // 1. Get existing active operation_ids for this process
-                var getExistingCmd = new NpgsqlCommand(@"
-            SELECT operation_id FROM planning.process_operations
-            WHERE process_id = @processId AND is_active = true", conn, transaction);
-                getExistingCmd.Parameters.AddWithValue("@processId", processId);
-
-                var existingOperationIds = new HashSet<int>();
-                await using (var reader = await getExistingCmd.ExecuteReaderAsync())
+                var processId = reader.GetInt32(0);
+                if (!processes.TryGetValue(processId, out var dto))
                 {
-                    while (await reader.ReadAsync())
-                        existingOperationIds.Add(reader.GetInt32(0));
+                    dto = new ProcessWithOperationsDto
+                    {
+                        ProcessId = processId,
+                        ProcessName = reader.GetString(1),
+                        OfficeId = reader.GetInt32(2),
+                        CreatedBy = reader.GetInt32(3),
+                        UpdatedBy = reader.GetInt32(4),
+                        Operations = new List<OperationDto>()
+                    };
+                    processes[processId] = dto;
                 }
 
-                // 2. Determine incoming operation IDs
-                var incomingOps = data.Operations ?? new List<OperationDto>();
-                var incomingOpIds = incomingOps.Select(op => op.OperationId).ToHashSet();
-
-                // 3. Deactivate operations not in the incoming list
-                var toRemove = existingOperationIds.Except(incomingOpIds).ToList();
-                foreach (var opId in toRemove)
+                if (!reader.IsDBNull(5))
                 {
-                    var deactivateCmd = new NpgsqlCommand(@"
-                UPDATE planning.process_operations
-                SET is_active = false,
-                    updated_by = @updatedBy,
-                    updated_on = CURRENT_TIMESTAMP
-                WHERE process_id = @processId AND operation_id = @opId", conn, transaction);
-
-                    deactivateCmd.Parameters.AddWithValue("@processId", processId);
-                    deactivateCmd.Parameters.AddWithValue("@opId", opId);
-                    deactivateCmd.Parameters.AddWithValue("@updatedBy", data.CreatedBy);
-
-                    await deactivateCmd.ExecuteNonQueryAsync();
+                    dto.Operations.Add(new OperationDto
+                    {
+                        OperationId = reader.GetInt32(5),
+                        StepOrder = reader.GetInt32(6)
+                    });
                 }
-
-                // 4. Insert new operations not already present
-                var toAdd = incomingOpIds.Except(existingOperationIds).ToList();
-                foreach (var op in incomingOps.Where(op => toAdd.Contains(op.OperationId)))
-                {
-                    var insertCmd = new NpgsqlCommand(@"
-                INSERT INTO planning.process_operations
-                (process_id, operation_id, step_order, office_id, is_active, created_by, created_on)
-                VALUES (@pid, @opid, @step, @office, true, @createdBy, CURRENT_TIMESTAMP)", conn, transaction);
-
-                    insertCmd.Parameters.AddWithValue("@pid", processId);
-                    insertCmd.Parameters.AddWithValue("@opid", op.OperationId);
-                    insertCmd.Parameters.AddWithValue("@step", op.StepOrder);
-                    insertCmd.Parameters.AddWithValue("@office", data.OfficeId);
-                    insertCmd.Parameters.AddWithValue("@createdBy", data.CreatedBy);
-
-                    await insertCmd.ExecuteNonQueryAsync();
-                }
-
-                await transaction.CommitAsync();
-
-                return Ok(new { Message = "Process operations updated successfully." });
             }
-            catch (Exception ex)
-            {
-                await transaction.RollbackAsync();
-                return StatusCode(500, new { Error = ex.Message });
-            }
+
+            return Ok(processes.Values);
         }
 
+        // DELETE (SOFT)
         [HttpDelete("{processId}")]
         public async Task<IActionResult> SoftDeleteProcess(int processId)
         {
@@ -292,31 +195,32 @@ namespace vaulterpAPI.Controllers.Process
 
             try
             {
-                // Step 1: Set is_active = false in process_master
-                const string deleteProcessQuery = @"
-            UPDATE master.process_master
-            SET is_active = false
-                updated_on = CURRENT_TIMESTAMP
-            WHERE process_id = @processId";
+                const string deleteProcess = @"
+                    UPDATE master.process_master
+                    SET is_active = false,
+                        updated_by = @updated_by,
+                        updated_on = CURRENT_TIMESTAMP
+                    WHERE process_id = @processId";
 
-                var processCmd = new NpgsqlCommand(deleteProcessQuery, conn, transaction);
+                var processCmd = new NpgsqlCommand(deleteProcess, conn, transaction);
                 processCmd.Parameters.AddWithValue("@processId", processId);
+                processCmd.Parameters.AddWithValue("@updated_by", 0); // Replace with user ID if available
                 await processCmd.ExecuteNonQueryAsync();
 
-                // Step 2: Set is_active = false in process_operations
-                const string deleteOpsQuery = @"
-            UPDATE planning.process_operations
-            SET is_active = false
-                updated_on = CURRENT_TIMESTAMP
-            WHERE process_id = @processId";
+                const string deleteOps = @"
+                    UPDATE planning.process_operations
+                    SET is_active = false,
+                        updated_by = @updated_by,
+                        updated_on = CURRENT_TIMESTAMP
+                    WHERE process_id = @processId";
 
-                var opsCmd = new NpgsqlCommand(deleteOpsQuery, conn, transaction);
-                opsCmd.Parameters.AddWithValue("@processId", processId);
-                await opsCmd.ExecuteNonQueryAsync();
+                var opCmd = new NpgsqlCommand(deleteOps, conn, transaction);
+                opCmd.Parameters.AddWithValue("@processId", processId);
+                opCmd.Parameters.AddWithValue("@updated_by", 0); // Replace with user ID if available
+                await opCmd.ExecuteNonQueryAsync();
 
                 await transaction.CommitAsync();
-
-                return Ok(new { Message = "Process and related operations deactivated successfully." });
+                return Ok(new { Message = "Process and its operations deleted (soft) successfully" });
             }
             catch (Exception ex)
             {
@@ -325,5 +229,52 @@ namespace vaulterpAPI.Controllers.Process
             }
         }
 
+        // UPDATE
+        [HttpPut("{processId}")]
+        public async Task<IActionResult> UpdateProcessOperations(int processId, [FromBody] ProcessWithOperationsDto data)
+        {
+            await using var conn = GetConnection();
+            await conn.OpenAsync();
+            await using var transaction = await conn.BeginTransactionAsync();
+
+            try
+            {
+                const string deactivateOldOps = @"
+                    UPDATE planning.process_operations
+                    SET is_active = false,
+                        updated_by = @updated_by,
+                        updated_on = CURRENT_TIMESTAMP
+                    WHERE process_id = @processId";
+
+                var deactivateCmd = new NpgsqlCommand(deactivateOldOps, conn, transaction);
+                deactivateCmd.Parameters.AddWithValue("@processId", processId);
+                deactivateCmd.Parameters.AddWithValue("@updated_by", data.UpdatedBy);
+                await deactivateCmd.ExecuteNonQueryAsync();
+
+                foreach (var op in data.Operations)
+                {
+                    const string insertOp = @"
+                        INSERT INTO planning.process_operations
+                        (process_id, operation_id, step_order, office_id, is_active, created_by, created_on)
+                        VALUES (@pid, @opid, @step, @office, true, @created_by, CURRENT_TIMESTAMP)";
+
+                    var insertCmd = new NpgsqlCommand(insertOp, conn, transaction);
+                    insertCmd.Parameters.AddWithValue("@pid", processId);
+                    insertCmd.Parameters.AddWithValue("@opid", op.OperationId);
+                    insertCmd.Parameters.AddWithValue("@step", op.StepOrder);
+                    insertCmd.Parameters.AddWithValue("@office", data.OfficeId);
+                    insertCmd.Parameters.AddWithValue("@created_by", data.CreatedBy);
+                    await insertCmd.ExecuteNonQueryAsync();
+                }
+
+                await transaction.CommitAsync();
+                return Ok(new { Message = "Process operations updated successfully" });
+            }
+            catch (Exception ex)
+            {
+                await transaction.RollbackAsync();
+                return StatusCode(500, new { Error = ex.Message });
+            }
+        }
     }
 }

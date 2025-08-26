@@ -140,5 +140,6 @@ namespace vaulterpAPI.Controllers.Attendance
 
             return affected > 0 ? Ok(new { message = "Shift deleted" }) : NotFound();
         }
+
     }
 }

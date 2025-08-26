@@ -99,18 +99,6 @@ C:\Users\lenovo\Desktop\Ufirm\VoltsERP_API 18 june\vaulterpAPI\obj\Debug\net6.0\
 C:\Users\lenovo\Desktop\Ufirm\VoltsERP_API 18 june\vaulterpAPI\obj\Debug\net6.0\vaulterpAPI.pdb
 C:\Users\lenovo\Desktop\Ufirm\VoltsERP_API 18 june\vaulterpAPI\obj\Debug\net6.0\vaulterpAPI.genruntimeconfig.cache
 C:\Users\lenovo\Desktop\Ufirm\VoltsERP_API 18 june\vaulterpAPI\obj\Debug\net6.0\ref\vaulterpAPI.dll
-C:\Users\aksha\Source\Repos\vaulterpAPI\vaulterpAPI\obj\Debug\net6.0\vaulterpAPI.csproj.AssemblyReference.cache
-C:\Users\aksha\Source\Repos\vaulterpAPI\vaulterpAPI\obj\Debug\net6.0\rpswa.dswa.cache.json
-C:\Users\aksha\Source\Repos\vaulterpAPI\vaulterpAPI\obj\Debug\net6.0\vaulterpAPI.GeneratedMSBuildEditorConfig.editorconfig
-C:\Users\aksha\Source\Repos\vaulterpAPI\vaulterpAPI\obj\Debug\net6.0\vaulterpAPI.AssemblyInfoInputs.cache
-C:\Users\aksha\Source\Repos\vaulterpAPI\vaulterpAPI\obj\Debug\net6.0\vaulterpAPI.AssemblyInfo.cs
-C:\Users\aksha\Source\Repos\vaulterpAPI\vaulterpAPI\obj\Debug\net6.0\vaulterpAPI.csproj.CoreCompileInputs.cache
-C:\Users\aksha\Source\Repos\vaulterpAPI\vaulterpAPI\obj\Debug\net6.0\vaulterpAPI.MvcApplicationPartsAssemblyInfo.cs
-C:\Users\aksha\Source\Repos\vaulterpAPI\vaulterpAPI\obj\Debug\net6.0\vaulterpAPI.MvcApplicationPartsAssemblyInfo.cache
-C:\Users\aksha\Source\Repos\vaulterpAPI\vaulterpAPI\obj\Debug\net6.0\vaulterpAPI.sourcelink.json
-C:\Users\aksha\Source\Repos\vaulterpAPI\vaulterpAPI\obj\Debug\net6.0\vaulterpAPI.dll
-C:\Users\aksha\Source\Repos\vaulterpAPI\vaulterpAPI\obj\Debug\net6.0\refint\vaulterpAPI.dll
-C:\Users\aksha\Source\Repos\vaulterpAPI\vaulterpAPI\obj\Debug\net6.0\vaulterpAPI.pdb
 C:\Users\aksha\Source\Repos\vaulterpAPI\vaulterpAPI\bin\Debug\net6.0\appsettings.Development.json
 C:\Users\aksha\Source\Repos\vaulterpAPI\vaulterpAPI\bin\Debug\net6.0\appsettings.json
 C:\Users\aksha\Source\Repos\vaulterpAPI\vaulterpAPI\bin\Debug\net6.0\vaulterpAPI.staticwebassets.endpoints.json
@@ -165,6 +153,15 @@ C:\Users\aksha\Source\Repos\vaulterpAPI\vaulterpAPI\bin\Debug\net6.0\runtimes\wi
 C:\Users\aksha\Source\Repos\vaulterpAPI\vaulterpAPI\bin\Debug\net6.0\runtimes\win\lib\net6.0\System.Security.Cryptography.ProtectedData.dll
 C:\Users\aksha\Source\Repos\vaulterpAPI\vaulterpAPI\bin\Debug\net6.0\runtimes\browser\lib\net6.0\System.Text.Encodings.Web.dll
 C:\Users\aksha\Source\Repos\vaulterpAPI\vaulterpAPI\bin\Debug\net6.0\runtimes\win\lib\net6.0\System.Windows.Extensions.dll
+C:\Users\aksha\Source\Repos\vaulterpAPI\vaulterpAPI\obj\Debug\net6.0\vaulterpAPI.csproj.AssemblyReference.cache
+C:\Users\aksha\Source\Repos\vaulterpAPI\vaulterpAPI\obj\Debug\net6.0\rpswa.dswa.cache.json
+C:\Users\aksha\Source\Repos\vaulterpAPI\vaulterpAPI\obj\Debug\net6.0\vaulterpAPI.GeneratedMSBuildEditorConfig.editorconfig
+C:\Users\aksha\Source\Repos\vaulterpAPI\vaulterpAPI\obj\Debug\net6.0\vaulterpAPI.AssemblyInfoInputs.cache
+C:\Users\aksha\Source\Repos\vaulterpAPI\vaulterpAPI\obj\Debug\net6.0\vaulterpAPI.AssemblyInfo.cs
+C:\Users\aksha\Source\Repos\vaulterpAPI\vaulterpAPI\obj\Debug\net6.0\vaulterpAPI.csproj.CoreCompileInputs.cache
+C:\Users\aksha\Source\Repos\vaulterpAPI\vaulterpAPI\obj\Debug\net6.0\vaulterpAPI.MvcApplicationPartsAssemblyInfo.cs
+C:\Users\aksha\Source\Repos\vaulterpAPI\vaulterpAPI\obj\Debug\net6.0\vaulterpAPI.MvcApplicationPartsAssemblyInfo.cache
+C:\Users\aksha\Source\Repos\vaulterpAPI\vaulterpAPI\obj\Debug\net6.0\vaulterpAPI.sourcelink.json
 C:\Users\aksha\Source\Repos\vaulterpAPI\vaulterpAPI\obj\Debug\net6.0\rjimswa.dswa.cache.json
 C:\Users\aksha\Source\Repos\vaulterpAPI\vaulterpAPI\obj\Debug\net6.0\rjsmrazor.dswa.cache.json
 C:\Users\aksha\Source\Repos\vaulterpAPI\vaulterpAPI\obj\Debug\net6.0\rjsmcshtml.dswa.cache.json
@@ -175,5 +172,8 @@ C:\Users\aksha\Source\Repos\vaulterpAPI\vaulterpAPI\obj\Debug\net6.0\staticwebas
 C:\Users\aksha\Source\Repos\vaulterpAPI\vaulterpAPI\obj\Debug\net6.0\staticwebassets.build.endpoints.json
 C:\Users\aksha\Source\Repos\vaulterpAPI\vaulterpAPI\obj\Debug\net6.0\staticwebassets.upToDateCheck.txt
 C:\Users\aksha\Source\Repos\vaulterpAPI\vaulterpAPI\obj\Debug\net6.0\vaulterp.CF06480B.Up2Date
+C:\Users\aksha\Source\Repos\vaulterpAPI\vaulterpAPI\obj\Debug\net6.0\vaulterpAPI.dll
+C:\Users\aksha\Source\Repos\vaulterpAPI\vaulterpAPI\obj\Debug\net6.0\refint\vaulterpAPI.dll
+C:\Users\aksha\Source\Repos\vaulterpAPI\vaulterpAPI\obj\Debug\net6.0\vaulterpAPI.pdb
 C:\Users\aksha\Source\Repos\vaulterpAPI\vaulterpAPI\obj\Debug\net6.0\vaulterpAPI.genruntimeconfig.cache
 C:\Users\aksha\Source\Repos\vaulterpAPI\vaulterpAPI\obj\Debug\net6.0\ref\vaulterpAPI.dll
