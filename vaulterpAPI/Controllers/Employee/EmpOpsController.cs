@@ -33,14 +33,15 @@ namespace vaulterpAPI.Controllers.Employee
 
                 var cmd = new NpgsqlCommand(@"
             INSERT INTO master.operation_master 
-            (operation_name, description, office_id, is_active, created_by, created_on, updated_on)
+            (operation_name, description, office_id, is_active, created_by, created_on, updated_on,operation_code)
             VALUES 
-            (@operation_name, @description, @office_id, TRUE, @created_by, NOW(), NOW())", conn);
+            (@operation_name, @description, @office_id, TRUE, @created_by, NOW(), NOW(),@operation_code)", conn);
 
                 cmd.Parameters.AddWithValue("@operation_name", request.OperationName);
                 cmd.Parameters.AddWithValue("@description", request.Description ?? "");
                 cmd.Parameters.AddWithValue("@office_id", request.OfficeId);
                 cmd.Parameters.AddWithValue("@created_by", request.CreatedBy);
+                cmd.Parameters.AddWithValue("@operation_code", request.OperationCode ?? "");
 
                 cmd.ExecuteNonQuery();
 
@@ -65,7 +66,7 @@ namespace vaulterpAPI.Controllers.Employee
                 conn.Open();
 
                 var cmd = new NpgsqlCommand(@"
-                    SELECT operation_id, operation_name, description
+                    SELECT operation_id, operation_name, description, operation_code
                     FROM master.operation_master
                     WHERE is_active = TRUE AND office_id = @office_id", conn);
 
@@ -78,7 +79,8 @@ namespace vaulterpAPI.Controllers.Employee
                     {
                         OperationId = (int)reader["operation_id"],
                         OperationName = reader["operation_name"]?.ToString(),
-                        Description = reader["description"]?.ToString()
+                        Description = reader["description"]?.ToString(),
+                        OperationCode = reader["operation_code"]?.ToString()
                     });
                 }
 

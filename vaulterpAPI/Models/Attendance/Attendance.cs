@@ -98,4 +98,26 @@
         public decimal RemainingLeaves { get; set; }
     }
 
+    public class ManualAttendanceDto
+    {
+        public int Id { get; set; }
+        public int EmployeeId { get; set; }
+        public DateTime PunchDate { get; set; }
+        public DateTime? CheckInTime { get; set; }
+        public DateTime? CheckOutTime { get; set; }
+        public int? GateNo { get; set; }
+        public int? CreatedBy { get; set; }
+        public DateTime CreatedOn { get; set; }
+        public DateTime UpdatedOn { get; set; }
+        public int? UpdatedBy { get; set; }
+        public string? MobileNo { get; set; }
+        public int? EmpId { get; set; }
+        public string? Status { get; set; }
+        public byte[]? ImageFile { get; set; }
+        public bool IsApproved { get; set; }
+        public bool IsRejected { get; set; }
+        public string? RejectionRemark { get; set; }
+        public int OfficeId { get; set; }
+    }
+
 }

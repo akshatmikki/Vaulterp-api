@@ -52,6 +52,8 @@ var app = builder.Build();
 app.UseCors("AllowReactApp");
 app.UseSwagger();
 app.UseSwaggerUI();
+app.UseStaticFiles(); // already there in most ASP.NET projects
+
 
 app.UseHttpsRedirection();
 app.UseStaticFiles();

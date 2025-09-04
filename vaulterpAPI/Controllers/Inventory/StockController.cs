@@ -223,5 +223,63 @@ namespace vaulterpAPI.Controllers.Inventory
             return Ok(new { Message = "Stock added/updated successfully", RowsAffected = rows });
         }
 
+        [HttpGet("min-stock-all")]
+        public async Task<IActionResult> GetMinStockLevelAll(
+      [FromQuery] int office_id,
+      [FromQuery] DateTime startDate,
+      [FromQuery] DateTime endDate)
+        {
+            var result = new List<object>();
+
+            await using var conn = GetConnection();
+            await conn.OpenAsync();
+
+            string query = @"
+    WITH stock_movements AS (
+        SELECT 
+            s.item_id,
+            SUM(s.quantity_received) OVER (
+                PARTITION BY s.item_id ORDER BY s.received_on
+                ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
+            ) AS running_stock,
+            s.received_on::date AS tx_date
+        FROM inventory.scanned_po_data s
+        WHERE s.received_on::date BETWEEN @startDate AND @endDate
+    )
+    SELECT 
+        sm.item_id,
+        i.name,
+        i.office_id,
+        MIN(sm.running_stock) AS min_stock_level
+    FROM stock_movements sm
+    JOIN inventory.item i ON sm.item_id = i.id
+    WHERE i.office_id = @office_id
+    GROUP BY sm.item_id, i.name, i.office_id
+    ORDER BY sm.item_id;
+    ";
+
+            await using var cmd = new NpgsqlCommand(query, conn);
+            cmd.Parameters.AddWithValue("@office_id", office_id);
+            cmd.Parameters.AddWithValue("@startDate", startDate);
+            cmd.Parameters.AddWithValue("@endDate", endDate);
+
+            await using var reader = await cmd.ExecuteReaderAsync();
+            while (await reader.ReadAsync())
+            {
+                result.Add(new
+                {
+                    ItemId = reader.GetInt32(0),
+                    ItemName = reader.GetString(1),
+                    OfficeId = reader.GetInt32(2),
+                    MinStockLevel = reader.IsDBNull(3) ? 0 : reader.GetInt32(3),
+                    StartDate = startDate,
+                    EndDate = endDate
+                });
+            }
+
+            return Ok(result);
+        }
+
+
     }
 }

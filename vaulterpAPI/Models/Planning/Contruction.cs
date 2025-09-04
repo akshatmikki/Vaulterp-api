@@ -8,6 +8,8 @@
         public int? ProductId { get; set; }
         public int? ItemId { get; set; }
         public string? Specification { get; set; }
+
+        public string? gradecode { get; set; }
         public string? Value { get; set; }
         public int? OfficeId { get; set; }
         public bool? IsActive { get; set; }

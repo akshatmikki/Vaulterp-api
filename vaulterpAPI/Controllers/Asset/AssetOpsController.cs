@@ -122,5 +122,45 @@ namespace vaulterpAPI.Controllers.Asset
                 return StatusCode(500, new { message = "Error deleting mapping", error = ex.Message });
             }
         }
+
+        // ✅ Get assets by operationId
+        [HttpGet("assets-by-operation")]
+        public IActionResult GetAssetsByOperation([FromQuery] int operationId)
+        {
+            try
+            {
+                var assets = new List<dynamic>();
+                using var conn = new NpgsqlConnection(GetConnectionString());
+                conn.Open();
+
+                var cmd = new NpgsqlCommand(@"
+            SELECT ao.id, ao.asset_id, am.asset_name, ao.operation_id, o.operation_name
+            FROM asset.asset_operation ao
+            JOIN asset.asset_master am ON ao.asset_id = am.asset_id
+            JOIN master.operation_master o ON ao.operation_id = o.operation_id
+            WHERE ao.is_active = TRUE AND ao.operation_id = @operation_id", conn);
+
+                cmd.Parameters.AddWithValue("@operation_id", operationId);
+
+                using var reader = cmd.ExecuteReader();
+                while (reader.Read())
+                {
+                    assets.Add(new
+                    {
+                        MappingId = (int)reader["id"],
+                        AssetId = (int)reader["asset_id"],
+                        AssetName = reader["asset_name"]?.ToString(),
+                        OperationId = (int)reader["operation_id"],
+                        OperationName = reader["operation_name"]?.ToString()
+                    });
+                }
+
+                return Ok(assets);
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new { message = "Error fetching assets by operation", error = ex.Message });
+            }
+        }
     }
 }

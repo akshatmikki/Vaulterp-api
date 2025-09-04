@@ -23,5 +23,7 @@
         public DateTime? UpdatedOn { get; set; }
 
         public int? OperationId { get; set; }
+
+        public int? OperatorId { get; set; }
     }
 }

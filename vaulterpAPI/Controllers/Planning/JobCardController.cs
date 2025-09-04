@@ -52,7 +52,8 @@ namespace vaulterpAPI.Controllers.Planning
                     CreatedOn = reader.IsDBNull(reader.GetOrdinal("created_on")) ? null : reader.GetDateTime(reader.GetOrdinal("created_on")),
                     UpdatedBy = reader.IsDBNull(reader.GetOrdinal("updated_by")) ? null : reader.GetInt32(reader.GetOrdinal("updated_by")),
                     UpdatedOn = reader.IsDBNull(reader.GetOrdinal("updated_on")) ? null : reader.GetDateTime(reader.GetOrdinal("updated_on")),
-                    OperationId = reader.IsDBNull(reader.GetOrdinal("operation_id")) ? null : reader.GetInt32(reader.GetOrdinal("operation_id"))
+                    OperationId = reader.IsDBNull(reader.GetOrdinal("operation_id")) ? null : reader.GetInt32(reader.GetOrdinal("operation_id")),
+                    OperatorId = reader.IsDBNull(reader.GetOrdinal("operator_id")) ? null : reader.GetInt32(reader.GetOrdinal("operator_id")),
                 });
             }
 
@@ -72,11 +73,11 @@ namespace vaulterpAPI.Controllers.Planning
             INSERT INTO planning.job_card
             (internal_wo, is_code, date, shift_id, asset_id, item_id, compected, no_dia_of_am_wire,
              pay_off_d_no, take_up_drum_size, embrossing, remark, is_active, office_id, created_by,
-             created_on, updated_by, updated_on, operation_id)
+             created_on, updated_by, updated_on, operation_id,operator_id)
             VALUES
             (@internal_wo, @is_code, @date, @shift_id, @asset_id, @item_id, @compected, @no_dia_of_am_wire,
              @pay_off_d_no, @take_up_drum_size, @embrossing, @remark, TRUE, @office_id, @created_by,
-             NOW(), @updated_by, NOW(), @operation_id)";
+             NOW(), @updated_by, NOW(), @operation_id,@operator_id)";
 
                 using var cmd = new NpgsqlCommand(query, conn, tx);
                 cmd.Parameters.AddWithValue("@internal_wo", (object?)dto.InternalWo ?? DBNull.Value);
@@ -95,6 +96,7 @@ namespace vaulterpAPI.Controllers.Planning
                 cmd.Parameters.AddWithValue("@created_by", (object?)dto.CreatedBy ?? DBNull.Value);
                 cmd.Parameters.AddWithValue("@updated_by", (object?)dto.UpdatedBy ?? DBNull.Value);
                 cmd.Parameters.AddWithValue("@operation_id", (object?)dto.OperationId ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("@operator_id", (object?)dto.OperatorId ?? DBNull.Value);
 
                 await cmd.ExecuteNonQueryAsync();
 
@@ -137,7 +139,8 @@ namespace vaulterpAPI.Controllers.Planning
             office_id = @office_id,
             updated_by = @updated_by,
             updated_on = NOW(),
-            operation_id = @operation_id
+            operation_id = @operation_id,
+            operator_id = @operator_id
         WHERE id = @id AND is_active = TRUE";
 
             using var cmd = new NpgsqlCommand(query, conn);
@@ -157,6 +160,7 @@ namespace vaulterpAPI.Controllers.Planning
             cmd.Parameters.AddWithValue("@office_id", (object?)dto.OfficeId ?? DBNull.Value);
             cmd.Parameters.AddWithValue("@updated_by", (object?)dto.UpdatedBy ?? DBNull.Value);
             cmd.Parameters.AddWithValue("@operation_id", (object?)dto.OperationId ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@operator_id", (object?)dto.OperatorId ?? DBNull.Value);
 
             var rows = await cmd.ExecuteNonQueryAsync();
 
@@ -167,7 +171,6 @@ namespace vaulterpAPI.Controllers.Planning
         }
 
         // ✅ DELETE by internal_wo (soft delete)
-        // ✅ DELETE by Id (soft delete single row)
         [HttpDelete("by-id/{id}")]
         public async Task<IActionResult> DeleteById(int id)
         {

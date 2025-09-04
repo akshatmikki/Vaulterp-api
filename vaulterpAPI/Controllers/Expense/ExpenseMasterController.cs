@@ -192,12 +192,12 @@ namespace vaulterpAPI.Controllers.Expense
                     SELECT 
                         id,
                         asset_id,
-                        'Checkout Asset Spare' AS expense_type,
+                        'Spare Part Service' AS expense_type,
                         spare_name AS expense_subtype,
                         checkout_datetime::date AS date_from,
                         COALESCE(return_date::date, tentative_return_date::date) AS date_to,
                         spare_amount AS amount,
-                        'Checkout Asset Spare' AS source
+                        'Spare Part Service' AS source
                     FROM asset.asset_checkout  
 
                     UNION ALL
@@ -271,5 +271,81 @@ namespace vaulterpAPI.Controllers.Expense
 
             return Ok(result);
         }
+        [HttpGet("report/{officeId}")]
+        public IActionResult GetExpenseReportForPie(int officeId, [FromQuery] DateTime startDate, [FromQuery] DateTime endDate)
+        {
+            var result = new List<object>();
+            string connString = _configuration.GetConnectionString("DefaultConnection");
+
+            string query = @"
+        WITH unified AS (
+            SELECT 
+                'Spare Part Service' AS expense_type,
+                spare_name AS expense_subtype,
+                checkout_datetime::date AS date_from,
+                COALESCE(return_date::date, tentative_return_date::date) AS date_to,
+                spare_amount AS amount
+            FROM asset.asset_checkout  
+
+            UNION ALL
+
+            SELECT 
+                'Asset Service' AS expense_type,
+                am.asset_name AS expense_subtype,  
+                sr.servicedate::date AS date_from,
+                sr.nextservicedate::date AS date_to,
+                sr.servicecost AS amount
+            FROM asset.asset_service_records sr
+            LEFT JOIN asset.asset_master am ON sr.assetid = am.asset_id 
+
+            UNION ALL
+
+            SELECT 
+                expense_type,
+                expense_subtype,
+                date_from::date,
+                date_to::date,
+                amount
+            FROM attendance.expense_master
+            WHERE is_active = 'true'
+              AND office_id = @OfficeId
+        )
+        SELECT 
+            expense_type,
+            COALESCE(expense_subtype, 'N/A') AS expense_subtype,
+            SUM(amount) AS total_amount
+        FROM unified
+        WHERE date_from >= @StartDate AND date_to <= @EndDate
+        GROUP BY expense_type, expense_subtype
+        ORDER BY total_amount DESC;
+    ";
+
+            using (var conn = new NpgsqlConnection(connString))
+            {
+                conn.Open();
+                using (var cmd = new NpgsqlCommand(query, conn))
+                {
+                    cmd.Parameters.AddWithValue("@OfficeId", officeId);
+                    cmd.Parameters.AddWithValue("@StartDate", startDate);
+                    cmd.Parameters.AddWithValue("@EndDate", endDate);
+
+                    using (var reader = cmd.ExecuteReader())
+                    {
+                        while (reader.Read())
+                        {
+                            result.Add(new
+                            {
+                                ExpenseType = reader["expense_type"].ToString(),
+                                ExpenseSubType = reader["expense_subtype"].ToString(),
+                                TotalAmount = Convert.ToDecimal(reader["total_amount"])
+                            });
+                        }
+                    }
+                }
+            }
+
+            return Ok(result);
+        }
+
     }
 }

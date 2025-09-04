@@ -138,5 +138,109 @@ namespace vaulterpAPI.Controllers.AssetServiceRecord
                 return StatusCode(500, new { Message = "Error saving service record", Error = ex.Message });
             }
         }
+
+        [HttpGet("GetServiceDueSummary")]
+        public async Task<IActionResult> GetServiceDueSummary(
+     string filterType,
+     DateTime? fromDate = null,
+     DateTime? toDate = null,
+     int? month = null,
+     int? year = null)
+        {
+            try
+            {
+                using var conn = new NpgsqlConnection(GetConnectionString());
+                await conn.OpenAsync();
+
+                string dateCondition = filterType.ToLower() switch
+                {
+                    "date" or "week" when fromDate != null && toDate != null =>
+                        $"next_service_date BETWEEN @fromDate AND @toDate",
+
+                    "month" when month != null && year != null =>
+                        $"DATE_PART('month', next_service_date) = @month AND DATE_PART('year', next_service_date) = @year",
+
+                    "year" when year != null =>
+                        $"DATE_PART('year', next_service_date) = @year",
+
+                    _ => throw new ArgumentException("Invalid filter type or missing parameters")
+                };
+
+                string query = $@"
+            SELECT asset_id, asset_name, last_service_date, next_service_date
+            FROM asset.asset_master
+            WHERE 
+                next_service_date IS NOT NULL
+                AND (
+                    next_service_date < CURRENT_DATE -- Overdue
+                    OR ({dateCondition})             -- Upcoming in selected period
+                )
+            ORDER BY next_service_date ASC;";
+
+                using var cmd = new NpgsqlCommand(query, conn);
+
+                // parameters
+                if (fromDate != null) cmd.Parameters.AddWithValue("@fromDate", fromDate.Value.Date);
+                if (toDate != null) cmd.Parameters.AddWithValue("@toDate", toDate.Value.Date);
+                if (month != null) cmd.Parameters.AddWithValue("@month", month.Value);
+                if (year != null) cmd.Parameters.AddWithValue("@year", year.Value);
+
+                using var reader = await cmd.ExecuteReaderAsync();
+
+                var results = new List<dynamic>();
+                int overdueCount = 0;
+                int upcomingCount = 0;
+
+                while (await reader.ReadAsync())
+                {
+                    DateTime? nextServiceDate = reader.IsDBNull(reader.GetOrdinal("next_service_date"))
+                        ? (DateTime?)null
+                        : reader.GetDateTime(reader.GetOrdinal("next_service_date"));
+
+                    string status = "Unknown";
+                    if (nextServiceDate.HasValue)
+                    {
+                        if (nextServiceDate.Value < DateTime.Today)
+                        {
+                            status = "Overdue";
+                            overdueCount++;
+                        }
+                        else
+                        {
+                            status = "Upcoming";
+                            upcomingCount++;
+                        }
+                    }
+
+                    results.Add(new
+                    {
+                        AssetId = reader.GetInt32(reader.GetOrdinal("asset_id")),
+                        AssetName = reader.IsDBNull(reader.GetOrdinal("asset_name")) ? null : reader.GetString(reader.GetOrdinal("asset_name")),
+                        LastServiceDate = reader.IsDBNull(reader.GetOrdinal("last_service_date")) ? null :
+                                          reader.GetDateTime(reader.GetOrdinal("last_service_date")).ToString("yyyy-MM-dd"),
+                        NextServiceDate = nextServiceDate?.ToString("yyyy-MM-dd"),
+                        Status = status
+                    });
+                }
+
+                var response = new
+                {
+                    Summary = new
+                    {
+                        Overdue = overdueCount,
+                        Upcoming = upcomingCount,
+                        Total = overdueCount + upcomingCount
+                    },
+                    Data = results
+                };
+
+                return Ok(response);
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new { Message = "Error retrieving service summary", Error = ex.Message });
+            }
+        }
+
     }
 }
