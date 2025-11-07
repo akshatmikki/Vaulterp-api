@@ -144,47 +144,58 @@ WHERE i.woid = @woid AND i.is_active = true", conn);
 
         // GET by Work Order ID and Office ID
         [HttpGet("office/{officeId}")]
-        public IActionResult GetByWorkOrderAndOffice(int officeId)
+        public async Task<IActionResult> GetByWorkOrderAndOffice(int officeId)
         {
             var list = new List<InternalWorkOrder>();
-            using var conn = new NpgsqlConnection(GetConnectionString());
-            conn.Open();
-
-            var cmd = new NpgsqlCommand(@"
-        SELECT i.id, i.woid, i.quantity, i.dispatchdate, 
-               w.total_deliverables AS total_deliverable, 
-               w.delivery_date AS delivery_date, w.office_id,
-               i.is_active, i.created_on, i.created_by, i.updated_on, i.updated_by
-        FROM work_order.internal_work_order i
-        JOIN work_order.work_order_master w 
-             ON i.woid = w.id
-        WHERE w.office_id = @officeId
-          AND i.is_active = true", conn);
-
-            cmd.Parameters.AddWithValue("@officeId", officeId);
-
-            using var reader = cmd.ExecuteReader();
-            while (reader.Read())
+            try
             {
-                list.Add(new InternalWorkOrder
-                {
-                    Id = reader.GetInt32(reader.GetOrdinal("id")),
-                    Woid = reader.GetInt32(reader.GetOrdinal("woid")),
-                    Quantity = reader.GetInt32(reader.GetOrdinal("quantity")),
-                    DispatchDate = reader.GetDateTime(reader.GetOrdinal("dispatchdate")),
-                    TotalDeliverable = reader.GetInt32(reader.GetOrdinal("total_deliverable")),
-                    DeliveryDate = reader.GetDateTime(reader.GetOrdinal("delivery_date")),
-                    OfficeId = reader.GetInt32(reader.GetOrdinal("office_id")),
-                    IsActive = (bool)reader["is_active"],
-                    CreatedOn = reader["created_on"] as DateTime?,
-                    CreatedBy = reader["created_by"] as string,
-                    UpdatedOn = reader["updated_on"] as DateTime?,
-                    UpdatedBy = reader["updated_by"] as string
-                });
-            }
+                await using var conn = new NpgsqlConnection(GetConnectionString());
+                await conn.OpenAsync();
 
-            return Ok(list);
+                await using var cmd = new NpgsqlCommand(@"
+            SELECT i.id, i.woid, i.quantity, i.dispatchdate, 
+                   w.total_deliverables AS total_deliverable, 
+                   w.delivery_date AS delivery_date, w.office_id, w.board_name,w.po_no,w.party_id,
+                   i.is_active, i.created_on, i.created_by, i.updated_on, i.updated_by
+            FROM work_order.internal_work_order i
+            JOIN work_order.work_order_master w 
+                 ON i.woid = w.id
+            WHERE w.office_id = @officeId
+              AND i.is_active = true", conn);
+
+                cmd.Parameters.AddWithValue("@officeId", officeId);
+
+                await using var reader = await cmd.ExecuteReaderAsync();
+                while (await reader.ReadAsync())
+                {
+                    list.Add(new InternalWorkOrder
+                    {
+                        Id = reader.GetInt32(reader.GetOrdinal("id")),
+                        Woid = reader.GetInt32(reader.GetOrdinal("woid")),
+                        Quantity = reader.GetInt32(reader.GetOrdinal("quantity")),
+                        DispatchDate = reader.GetDateTime(reader.GetOrdinal("dispatchdate")),
+                        TotalDeliverable = reader.GetInt32(reader.GetOrdinal("total_deliverable")),
+                        DeliveryDate = reader.GetDateTime(reader.GetOrdinal("delivery_date")),
+                        OfficeId = reader.GetInt32(reader.GetOrdinal("office_id")),
+                        BoardName = reader.GetString(reader.GetOrdinal("board_name")),
+                        PoNo = reader.GetString(reader.GetOrdinal("po_no")),
+                        PartyId = reader.GetInt32(reader.GetOrdinal("party_id")),
+                        IsActive = reader.GetBoolean(reader.GetOrdinal("is_active")),
+                        CreatedOn = reader["created_on"] as DateTime?,
+                        CreatedBy = reader["created_by"] as string,
+                        UpdatedOn = reader["updated_on"] as DateTime?,
+                        UpdatedBy = reader["updated_by"] as string
+                    });
+                }
+
+                return Ok(list);
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new { message = ex.Message });
+            }
         }
+
 
 
         // DELETE (Soft Delete)
@@ -253,5 +264,55 @@ WHERE i.woid = @woid AND i.is_active = true", conn);
                 return StatusCode(500, new { Message = "Error fetching products.", Error = ex.Message });
             }
         }
+        [HttpGet("operations/{inwoId}")]
+        public IActionResult GetOperationsByInternalWorkOrder(int inwoId)
+        {
+            try
+            {
+                var connectionString = _configuration.GetConnectionString("DefaultConnection");
+                using (var connection = new NpgsqlConnection(connectionString))
+                {
+                    connection.Open();
+
+                    string query = @"
+                SELECT o.operation_id, o.operation_name 
+                FROM master.operation_master o
+                INNER JOIN work_order.internal_work_order inwo ON inwo.id = @inwoId
+                INNER JOIN work_order.work_order_master wo ON wo.id = inwo.woid
+                INNER JOIN planning.process_operations po ON po.process_id = wo.process_id
+                WHERE o.operation_id = po.operation_id
+                  AND inwo.is_active = true;
+            ";
+
+                    using (var cmd = new NpgsqlCommand(query, connection))
+                    {
+                        cmd.Parameters.AddWithValue("@inwoId", inwoId);
+
+                        using (var reader = cmd.ExecuteReader())
+                        {
+                            var operations = new List<object>();
+                            while (reader.Read())
+                            {
+                                operations.Add(new
+                                {
+                                    OperationId = reader.GetInt32(reader.GetOrdinal("operation_id")),
+                                    OperationName = reader.GetString(reader.GetOrdinal("operation_name"))
+                                });
+                            }
+
+                            if (operations.Count == 0)
+                                return NotFound(new { Message = "No operations found for the given Internal Work Order." });
+
+                            return Ok(operations);
+                        }
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new { Message = "Error fetching operations.", Error = ex.Message });
+            }
+        }
+
     }
 }

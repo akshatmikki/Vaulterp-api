@@ -35,7 +35,6 @@ namespace vaulterpAPI.Controllers.Planning
                 {
                     Id = reader.GetInt32(reader.GetOrdinal("id")),
                     InternalWo = reader.IsDBNull(reader.GetOrdinal("internal_wo")) ? null : reader.GetInt32(reader.GetOrdinal("internal_wo")),
-                    IsCode = reader.IsDBNull(reader.GetOrdinal("is_code")) ? null : reader.GetString(reader.GetOrdinal("is_code")),
                     Date = reader.IsDBNull(reader.GetOrdinal("date")) ? null : reader.GetDateTime(reader.GetOrdinal("date")),
                     ShiftId = reader.IsDBNull(reader.GetOrdinal("shift_id")) ? null : reader.GetInt32(reader.GetOrdinal("shift_id")),
                     AssetId = reader.IsDBNull(reader.GetOrdinal("asset_id")) ? null : reader.GetInt32(reader.GetOrdinal("asset_id")),
@@ -48,6 +47,7 @@ namespace vaulterpAPI.Controllers.Planning
                     Remark = reader.IsDBNull(reader.GetOrdinal("remark")) ? null : reader.GetString(reader.GetOrdinal("remark")),
                     IsActive = reader.IsDBNull(reader.GetOrdinal("is_active")) ? null : reader.GetBoolean(reader.GetOrdinal("is_active")),
                     OfficeId = reader.IsDBNull(reader.GetOrdinal("office_id")) ? null : reader.GetInt32(reader.GetOrdinal("office_id")),
+                    GradeCode= reader.IsDBNull(reader.GetOrdinal("grade_code")) ? null : reader.GetString(reader.GetOrdinal("grade_code")),
                     CreatedBy = reader.IsDBNull(reader.GetOrdinal("created_by")) ? null : reader.GetInt32(reader.GetOrdinal("created_by")),
                     CreatedOn = reader.IsDBNull(reader.GetOrdinal("created_on")) ? null : reader.GetDateTime(reader.GetOrdinal("created_on")),
                     UpdatedBy = reader.IsDBNull(reader.GetOrdinal("updated_by")) ? null : reader.GetInt32(reader.GetOrdinal("updated_by")),
@@ -71,17 +71,16 @@ namespace vaulterpAPI.Controllers.Planning
             {
                 var query = @"
             INSERT INTO planning.job_card
-            (internal_wo, is_code, date, shift_id, asset_id, item_id, compected, no_dia_of_am_wire,
-             pay_off_d_no, take_up_drum_size, embrossing, remark, is_active, office_id, created_by,
+            (internal_wo, date, shift_id, asset_id, item_id, compected, no_dia_of_am_wire,
+             pay_off_d_no, take_up_drum_size, embrossing, remark, is_active, office_id, grade_code, created_by,
              created_on, updated_by, updated_on, operation_id,operator_id)
             VALUES
-            (@internal_wo, @is_code, @date, @shift_id, @asset_id, @item_id, @compected, @no_dia_of_am_wire,
-             @pay_off_d_no, @take_up_drum_size, @embrossing, @remark, TRUE, @office_id, @created_by,
+            (@internal_wo,  @date, @shift_id, @asset_id, @item_id, @compected, @no_dia_of_am_wire,
+             @pay_off_d_no, @take_up_drum_size, @embrossing, @remark, TRUE, @office_id, @grade_code, @created_by,
              NOW(), @updated_by, NOW(), @operation_id,@operator_id)";
 
                 using var cmd = new NpgsqlCommand(query, conn, tx);
                 cmd.Parameters.AddWithValue("@internal_wo", (object?)dto.InternalWo ?? DBNull.Value);
-                cmd.Parameters.AddWithValue("@is_code", (object?)dto.IsCode ?? DBNull.Value);
                 cmd.Parameters.AddWithValue("@date", (object?)dto.Date ?? DBNull.Value);
                 cmd.Parameters.AddWithValue("@shift_id", (object?)dto.ShiftId ?? DBNull.Value);
                 cmd.Parameters.AddWithValue("@asset_id", (object?)dto.AssetId ?? DBNull.Value);
@@ -93,6 +92,7 @@ namespace vaulterpAPI.Controllers.Planning
                 cmd.Parameters.AddWithValue("@embrossing", (object?)dto.Embrossing ?? DBNull.Value);
                 cmd.Parameters.AddWithValue("@remark", (object?)dto.Remark ?? DBNull.Value);
                 cmd.Parameters.AddWithValue("@office_id", (object?)dto.OfficeId ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("@grade_code", (object?)dto.GradeCode ?? DBNull.Value);
                 cmd.Parameters.AddWithValue("@created_by", (object?)dto.CreatedBy ?? DBNull.Value);
                 cmd.Parameters.AddWithValue("@updated_by", (object?)dto.UpdatedBy ?? DBNull.Value);
                 cmd.Parameters.AddWithValue("@operation_id", (object?)dto.OperationId ?? DBNull.Value);
@@ -125,7 +125,6 @@ namespace vaulterpAPI.Controllers.Planning
             var query = @"
         UPDATE planning.job_card
         SET internal_wo = @internal_wo,
-            is_code = @is_code,
             date = @date,
             shift_id = @shift_id,
             asset_id = @asset_id,
@@ -137,6 +136,7 @@ namespace vaulterpAPI.Controllers.Planning
             embrossing = @embrossing,
             remark = @remark,
             office_id = @office_id,
+            grade_code = @grade_code,
             updated_by = @updated_by,
             updated_on = NOW(),
             operation_id = @operation_id,
@@ -146,7 +146,6 @@ namespace vaulterpAPI.Controllers.Planning
             using var cmd = new NpgsqlCommand(query, conn);
             cmd.Parameters.AddWithValue("@id", id);
             cmd.Parameters.AddWithValue("@internal_wo", (object?)dto.InternalWo ?? DBNull.Value);
-            cmd.Parameters.AddWithValue("@is_code", (object?)dto.IsCode ?? DBNull.Value);
             cmd.Parameters.AddWithValue("@date", (object?)dto.Date ?? DBNull.Value);
             cmd.Parameters.AddWithValue("@shift_id", (object?)dto.ShiftId ?? DBNull.Value);
             cmd.Parameters.AddWithValue("@asset_id", (object?)dto.AssetId ?? DBNull.Value);
@@ -158,6 +157,7 @@ namespace vaulterpAPI.Controllers.Planning
             cmd.Parameters.AddWithValue("@embrossing", (object?)dto.Embrossing ?? DBNull.Value);
             cmd.Parameters.AddWithValue("@remark", (object?)dto.Remark ?? DBNull.Value);
             cmd.Parameters.AddWithValue("@office_id", (object?)dto.OfficeId ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@grade_code", (object?)dto.GradeCode ?? DBNull.Value);
             cmd.Parameters.AddWithValue("@updated_by", (object?)dto.UpdatedBy ?? DBNull.Value);
             cmd.Parameters.AddWithValue("@operation_id", (object?)dto.OperationId ?? DBNull.Value);
             cmd.Parameters.AddWithValue("@operator_id", (object?)dto.OperatorId ?? DBNull.Value);
@@ -250,6 +250,47 @@ namespace vaulterpAPI.Controllers.Planning
                 return NotFound(new { message = $"No operations found for JobCard ID = {jobCardId}" });
 
             return Ok(operations);
+        }
+
+        // ✅ GET TakeUpDrumSize by OfficeId & InternalWo
+        // ✅ GET TakeUpDrumSize & OperationId by OfficeId & InternalWo
+        [HttpGet("take-up-drum-size-and-operation")]
+        public async Task<IActionResult> GetTakeUpDrumSizeAndOperation(
+            [FromQuery] int officeId,
+            [FromQuery] int internalWo)
+        {
+            var results = new List<object>();
+
+            using var conn = new NpgsqlConnection(GetConnectionString());
+            await conn.OpenAsync();
+
+            var query = @"
+        SELECT DISTINCT take_up_drum_size, operation_id
+        FROM planning.job_card
+        WHERE office_id = @office_id 
+          AND internal_wo = @internal_wo
+          AND is_active = TRUE";
+
+            using var cmd = new NpgsqlCommand(query, conn);
+            cmd.Parameters.AddWithValue("@office_id", officeId);
+            cmd.Parameters.AddWithValue("@internal_wo", internalWo);
+
+            using var reader = await cmd.ExecuteReaderAsync();
+            while (await reader.ReadAsync())
+            {
+                results.Add(new
+                {
+                    TakeUpDrumSize = reader.IsDBNull(reader.GetOrdinal("take_up_drum_size"))
+                                        ? null
+                                        : reader.GetString(reader.GetOrdinal("take_up_drum_size")),
+                    OperationId = reader.IsDBNull(reader.GetOrdinal("operation_id"))
+                });
+            }
+
+            if (results.Count == 0)
+                return NotFound(new { message = $"No records found for officeId = {officeId}, internalWo = {internalWo}" });
+
+            return Ok(results);
         }
 
     }

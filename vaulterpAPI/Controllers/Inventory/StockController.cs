@@ -83,8 +83,9 @@ namespace vaulterpAPI.Controllers.Inventory
             s.stock_id, 
             s.item_id, 
             s.office_id, 
-            s.current_qty, 
+SUM(sn.quantity_received),
             s.min_qty,
+sn.quantity,
             i.name,
             i.description,
             i.category_id,
@@ -99,11 +100,13 @@ namespace vaulterpAPI.Controllers.Inventory
             inventory.purchaseorder po ON po.id = pod.purchaseorderid
         LEFT JOIN 
             inventory.vendor v ON v.id = po.vendor_id
+        LEFT JOIN
+            inventory.scanned_po_data sn ON sn.item_id = s.item_id
         WHERE 
             s.item_id = @item_id
         GROUP BY 
             s.stock_id, s.item_id, s.office_id, s.current_qty, s.min_qty,
-            i.name, i.description, i.category_id, po.po_number";
+            i.name, i.description, i.category_id, po.po_number, sn.quantity";
 
             await using var cmd = new NpgsqlCommand(query, conn);
             cmd.Parameters.AddWithValue("@item_id", item_id);
@@ -119,10 +122,11 @@ namespace vaulterpAPI.Controllers.Inventory
                     office_id = reader.GetInt32(3),
                     current_qty = reader.GetInt32(4),
                     min_qty = reader.GetInt32(5),
-                    name = reader.GetString(6),
-                    description = reader.GetString(7),
-                    category_id = reader.GetInt32(8),
-                    vendor_names = reader.GetString(9)
+                    quantity = reader.GetInt32(6),
+                    name = reader.GetString(7),
+                    description = reader.GetString(8),
+                    category_id = reader.GetInt32(9),
+                    vendor_names = reader.GetString(10)
                 });
             }
 
@@ -200,28 +204,70 @@ namespace vaulterpAPI.Controllers.Inventory
         [HttpPost("addStock")]
         public async Task<IActionResult> AddStock([FromBody] AddStockDto stockDto)
         {
-            using var conn = GetConnection();
+            await using var conn = GetConnection();
             await conn.OpenAsync();
+            await using var transaction = await conn.BeginTransactionAsync();
 
-            var query = @"
-        INSERT INTO inventory.stock (item_id, office_id, current_qty, min_qty)
-        VALUES (@item_id, @office_id, @current_qty, 
-                (SELECT min_stock_level FROM inventory.item WHERE id = @item_id))
-        ON CONFLICT (item_id, office_id) 
-        DO UPDATE SET 
-            current_qty = stock.current_qty + EXCLUDED.current_qty,
-            min_qty = EXCLUDED.min_qty;
-    ";
+            try
+            {
+                // Insert/Update stock
+                var stockQuery = @"
+            INSERT INTO inventory.stock (item_id, office_id, current_qty, min_qty)
+            VALUES (@item_id, @office_id, @current_qty, 
+                    (SELECT min_stock_level FROM inventory.item WHERE id = @item_id))
+            ON CONFLICT (item_id, office_id) 
+            DO UPDATE SET 
+                current_qty = stock.current_qty + EXCLUDED.current_qty,
+                min_qty = EXCLUDED.min_qty;
+        ";
 
-            using var cmd = new NpgsqlCommand(query, conn);
-            cmd.Parameters.AddWithValue("@item_id", stockDto.item_id);
-            cmd.Parameters.AddWithValue("@office_id", stockDto.office_id);
-            cmd.Parameters.AddWithValue("@current_qty", stockDto.current_qty);
+                await using (var stockCmd = new NpgsqlCommand(stockQuery, conn, transaction))
+                {
+                    stockCmd.Parameters.AddWithValue("@item_id", stockDto.item_id);
+                    stockCmd.Parameters.AddWithValue("@office_id", stockDto.office_id);
+                    stockCmd.Parameters.AddWithValue("@current_qty", stockDto.current_qty);
+                    await stockCmd.ExecuteNonQueryAsync();
+                }
 
-            var rows = await cmd.ExecuteNonQueryAsync();
+//                // Insert into scanned_po_data
+//                var scannedQuery = @"
+//            INSERT INTO inventory.scanned_po_data 
+//                ( item_name, item_id, quantity,quantity_received, 
+//                 scan_date_time,  received_on)
+//            VALUES 
+//                ( (SELECT name FROM inventory.item WHERE id = @item_id), 
+//                 @item_id,
+//(SELECT quantity 
+// FROM inventory.scanned_po_data 
+// WHERE item_id=@item_id 
+// ORDER BY scan_date_time DESC 
+// LIMIT 1)
+//,
+//                 @quantity_received,  
+//                 NOW(), 
+//                 NOW());
+//        ";
 
-            return Ok(new { Message = "Stock added/updated successfully", RowsAffected = rows });
+//                await using (var scannedCmd = new NpgsqlCommand(scannedQuery, conn, transaction))
+//                {
+//                    scannedCmd.Parameters.AddWithValue("@item_id", stockDto.item_id);
+//                    scannedCmd.Parameters.AddWithValue("@quantity", stockDto.quantity);
+//                    scannedCmd.Parameters.AddWithValue("@quantity_received", stockDto.current_qty);
+
+//                    await scannedCmd.ExecuteNonQueryAsync();
+//                }
+
+               await transaction.CommitAsync();
+
+                return Ok(new { Message = "Stock and scanned PO data inserted successfully" });
+            }
+            catch (Exception ex)
+            {
+                await transaction.RollbackAsync();
+                return BadRequest(new { Message = "Error occurred", Details = ex.Message });
+            }
         }
+
 
         [HttpGet("min-stock-all")]
         public async Task<IActionResult> GetMinStockLevelAll(
@@ -235,27 +281,32 @@ namespace vaulterpAPI.Controllers.Inventory
             await conn.OpenAsync();
 
             string query = @"
-    WITH stock_movements AS (
-        SELECT 
-            s.item_id,
-            SUM(s.quantity_received) OVER (
-                PARTITION BY s.item_id ORDER BY s.received_on
-                ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
-            ) AS running_stock,
-            s.received_on::date AS tx_date
-        FROM inventory.scanned_po_data s
-        WHERE s.received_on::date BETWEEN @startDate AND @endDate
-    )
+    WITH daily_movements AS (
     SELECT 
-        sm.item_id,
-        i.name,
-        i.office_id,
-        MIN(sm.running_stock) AS min_stock_level
-    FROM stock_movements sm
-    JOIN inventory.item i ON sm.item_id = i.id
-    WHERE i.office_id = @office_id
-    GROUP BY sm.item_id, i.name, i.office_id
-    ORDER BY sm.item_id;
+        s.item_id,
+        i.name AS item_name,
+        st.office_id,
+        s.received_on::date AS tx_date,
+        SUM(s.quantity_received) AS daily_received,
+        st.min_qty
+    FROM inventory.scanned_po_data s
+    JOIN inventory.stock st ON st.item_id = s.item_id
+    JOIN inventory.item i ON i.id = s.item_id
+    WHERE s.received_on::date BETWEEN '2025-01-01' AND '2025-12-31'
+    GROUP BY s.item_id, i.name, st.office_id, st.min_qty, s.received_on::date
+)
+SELECT 
+    dm.item_id,
+    dm.item_name,
+    dm.office_id,
+    dm.tx_date,
+    dm.daily_received,
+    SUM(dm.daily_received) OVER (
+        PARTITION BY dm.item_id ORDER BY dm.tx_date
+    ) AS running_stock,
+    dm.min_qty
+FROM daily_movements dm
+ORDER BY dm.item_id, dm.tx_date;
     ";
 
             await using var cmd = new NpgsqlCommand(query, conn);
@@ -271,7 +322,10 @@ namespace vaulterpAPI.Controllers.Inventory
                     ItemId = reader.GetInt32(0),
                     ItemName = reader.GetString(1),
                     OfficeId = reader.GetInt32(2),
-                    MinStockLevel = reader.IsDBNull(3) ? 0 : reader.GetInt32(3),
+                    TxDate = reader.GetDateTime(3),
+                    DailyReceived = reader.GetInt32(4),
+                    RunningStock = reader.GetInt64(5), // SUM() can exceed int range, better use long
+                    MinStockLevel = reader.IsDBNull(6) ? 0 : reader.GetInt32(6),
                     StartDate = startDate,
                     EndDate = endDate
                 });

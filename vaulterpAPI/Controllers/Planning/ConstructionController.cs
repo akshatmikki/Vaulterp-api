@@ -1,5 +1,6 @@
 ﻿using Microsoft.AspNetCore.Mvc;
 using Npgsql;
+using System.Reflection.Emit;
 using vaulterpAPI.Models.Planning;
 
 namespace vaulterpAPI.Controllers.Planning
@@ -51,30 +52,30 @@ namespace vaulterpAPI.Controllers.Planning
             }
 
             var grouped = list
-                .GroupBy(x => new { x.InternalWoid, x.OperationId, x.ProductId, x.ItemId })
-                .Select(g => new
-                {
-                    internalWoid = g.Key.InternalWoid,
-                    operationId = g.Key.OperationId,
-                    productId = g.Key.ProductId,
-                    itemId = g.Key.ItemId,
-                    gradecode = g.Select(i => i.gradecode).FirstOrDefault(),
-                    items = g.Select(i => new
-                    {
-                        i.Id,
-                        i.Specification,
-                        i.Value,
-                        i.CreatedOn,
-                        i.CreatedBy,
-                        i.UpdatedBy,
-                        i.UpdatedOn
-                    }).ToList()
-                }).ToList();
+    .GroupBy(x => new { x.InternalWoid, x.OperationId, x.ItemId, x.gradecode })
+    .Select(g => new
+    {
+        internalWoid = g.Key.InternalWoid,
+        operationId = g.Key.OperationId,
+        itemId = g.Key.ItemId,
+        ProductId = g.FirstOrDefault()?.ProductId,
+        gradecode = g.Key.gradecode,
+        items = g.Select(i => new
+        {
+            i.Id,
+            i.Specification,
+            i.Value,
+            i.CreatedOn,
+            i.CreatedBy,
+            i.UpdatedBy,
+            i.UpdatedOn
+        }).ToList()
+    })
+    .ToList();
 
             return Ok(grouped);
         }
 
-        // ✅ POST (insert list)
         [HttpPost]
         public async Task<IActionResult> Create([FromBody] List<ContructionDto> dtoList)
         {
@@ -94,56 +95,107 @@ namespace vaulterpAPI.Controllers.Planning
 
                     if (thicknessRow != null && thicknessRow.Value != null && thicknessRow.ItemId != null && thicknessRow.OperationId != null)
                     {
+                        // Get item name
+                        string itemName = "";
+                        using (var itemCmd = new NpgsqlCommand("SELECT name FROM inventory.item WHERE id = @item_id", conn, tx))
                         {
-                            // Get item name
-                            string itemName = null!;
-                            using (var itemCmd = new NpgsqlCommand("SELECT name FROM inventory.item WHERE id = @item_id", conn, tx))
-                            {
-                                itemCmd.Parameters.AddWithValue("@item_id", thicknessRow.ItemId);
-                                itemName = (string?)await itemCmd.ExecuteScalarAsync() ?? "";
-                            }
-
-                            // Get operation code
-                            string operationCode = null!;
-                            using (var opCmd = new NpgsqlCommand("SELECT operation_code FROM master.operation_master WHERE operation_id = @operation_id", conn, tx))
-                            {
-                                opCmd.Parameters.AddWithValue("@operation_id", thicknessRow.OperationId);
-                                operationCode = (string?)await opCmd.ExecuteScalarAsync() ?? "";
-                            }
-
-                            // Build GradeCode
-                            var prefix = itemName.Length >= 3 ? itemName.Substring(0, 3).ToUpper() : itemName.ToUpper();
-                            var thicknessVal = thicknessRow.Value.PadLeft(3, '0');
-                            var colorVal = colorRow?.Value != null && colorRow.Value.Length >= 2 ? colorRow.Value.Substring(0, 2).ToUpper() : (colorRow?.Value?.ToUpper() ?? "");
-                            gradeCode = prefix + thicknessVal + colorVal + operationCode;
+                            itemCmd.Parameters.AddWithValue("@item_id", thicknessRow.ItemId);
+                            itemName = Convert.ToString(await itemCmd.ExecuteScalarAsync()) ?? "";
                         }
 
-                        // Insert all rows with same grade code
-                        foreach (var dto in dtoList)
+                        // Get operation code
+                        string operationCode = "";
+                        using (var opCmd = new NpgsqlCommand("SELECT operation_code FROM master.operation_master WHERE operation_id = @operation_id", conn, tx))
                         {
-                            var query = @"
+                            opCmd.Parameters.AddWithValue("@operation_id", thicknessRow.OperationId);
+                            operationCode = Convert.ToString(await opCmd.ExecuteScalarAsync()) ?? "";
+                        }
+                        // Get colorVal from colorRow
+                        string colorVal = "";
+                        if (!string.IsNullOrWhiteSpace(colorRow?.Value))
+                        {
+                            var val = colorRow.Value.Trim().ToUpper();
+                            if (val.Length >= 3)
+                            {
+                                // First two letters + last letter
+                                colorVal = val.Substring(0, 2) + val[^1];
+                            }
+                            else
+                            {
+                                // If less than 3 chars, just take full value
+                                colorVal = val;
+                            }
+                        }
+
+
+                        var prefix = itemName.Length >= 3 ? itemName.Substring(0, 3).ToUpper() : itemName.ToUpper();
+                  
+
+                        // GradeCode without thickness
+                        gradeCode = prefix + colorVal + operationCode;
+
+                    }
+                }
+
+                foreach (var dto in dtoList)
+                {
+                    // Check if the record already exists
+                    var existsQuery = @"
+        SELECT COUNT(*) 
+        FROM planning.contruction
+        WHERE grade_code = @grade_code
+          AND specification = @specification
+          AND value = @value
+          AND internal_woid = @internal_woid
+          AND operation_id = @operation_id
+          AND product_id = @product_id
+          AND item_id = @item_id
+          AND office_id = @office_id
+          AND is_active = TRUE";
+
+                    using (var existsCmd = new NpgsqlCommand(existsQuery, conn, tx))
+                    {
+                        existsCmd.Parameters.AddWithValue("@grade_code", (object?)gradeCode ?? DBNull.Value);
+                        existsCmd.Parameters.AddWithValue("@specification", (object?)dto.Specification ?? DBNull.Value);
+                        existsCmd.Parameters.AddWithValue("@value", (object?)dto.Value ?? DBNull.Value);
+                        existsCmd.Parameters.AddWithValue("@internal_woid", (object?)dto.InternalWoid ?? DBNull.Value);
+                        existsCmd.Parameters.AddWithValue("@operation_id", (object?)dto.OperationId ?? DBNull.Value);
+                        existsCmd.Parameters.AddWithValue("@product_id", (object?)dto.ProductId ?? DBNull.Value);
+                        existsCmd.Parameters.AddWithValue("@item_id", (object?)dto.ItemId ?? DBNull.Value);
+                        existsCmd.Parameters.AddWithValue("@office_id", (object?)dto.OfficeId ?? DBNull.Value);
+
+                        var exists = (long)(await existsCmd.ExecuteScalarAsync() ?? 0);
+
+                        if (exists > 0)
+                        {
+                            // Skip insert if already exists
+                            continue;
+                        }
+                    }
+
+                    // Insert only if not exists
+                    var insertQuery = @"
         INSERT INTO planning.contruction 
         (internal_woid, operation_id, product_id, item_id, specification, value, grade_code, office_id, is_active, created_by, created_on)
         VALUES
         (@internal_woid, @operation_id, @product_id, @item_id, @specification, @value, @grade_code, @office_id, TRUE, @created_by, NOW())";
 
-                            using var cmd = new NpgsqlCommand(query, conn, tx);
-                            cmd.Parameters.AddWithValue("@internal_woid", (object?)dto.InternalWoid ?? DBNull.Value);
-                            cmd.Parameters.AddWithValue("@operation_id", (object?)dto.OperationId ?? DBNull.Value);
-                            cmd.Parameters.AddWithValue("@product_id", (object?)dto.ProductId ?? DBNull.Value);
-                            cmd.Parameters.AddWithValue("@item_id", (object?)dto.ItemId ?? DBNull.Value);
-                            cmd.Parameters.AddWithValue("@specification", (object?)dto.Specification ?? DBNull.Value);
-                            cmd.Parameters.AddWithValue("@value", (object?)dto.Value ?? DBNull.Value);
-                            cmd.Parameters.AddWithValue("@grade_code", (object?)gradeCode ?? DBNull.Value);
-                            cmd.Parameters.AddWithValue("@office_id", (object?)dto.OfficeId ?? DBNull.Value);
-                            cmd.Parameters.AddWithValue("@created_by", (object?)dto.CreatedBy ?? DBNull.Value);
+                    using var insertCmd = new NpgsqlCommand(insertQuery, conn, tx);
+                    insertCmd.Parameters.AddWithValue("@internal_woid", (object?)dto.InternalWoid ?? DBNull.Value);
+                    insertCmd.Parameters.AddWithValue("@operation_id", (object?)dto.OperationId ?? DBNull.Value);
+                    insertCmd.Parameters.AddWithValue("@product_id", (object?)dto.ProductId ?? DBNull.Value);
+                    insertCmd.Parameters.AddWithValue("@item_id", (object?)dto.ItemId ?? DBNull.Value);
+                    insertCmd.Parameters.AddWithValue("@specification", (object?)dto.Specification ?? DBNull.Value);
+                    insertCmd.Parameters.AddWithValue("@value", (object?)dto.Value ?? DBNull.Value);
+                    insertCmd.Parameters.AddWithValue("@grade_code", (object?)gradeCode ?? DBNull.Value);
+                    insertCmd.Parameters.AddWithValue("@office_id", (object?)dto.OfficeId ?? DBNull.Value);
+                    insertCmd.Parameters.AddWithValue("@created_by", (object?)dto.CreatedBy ?? DBNull.Value);
 
-                            await cmd.ExecuteNonQueryAsync();
-                        }
-
-                        await tx.CommitAsync();
-                    }
+                    await insertCmd.ExecuteNonQueryAsync();
                 }
+
+
+                await tx.CommitAsync();
             }
             catch
             {
@@ -154,153 +206,191 @@ namespace vaulterpAPI.Controllers.Planning
             return await GetAllByOffice(dtoList.First().OfficeId ?? 0);
         }
 
-        // ✅ PUT (update list)
         [HttpPut("{internalWoid}")]
         public async Task<IActionResult> Update(int internalWoid, [FromBody] List<ContructionDto> dtos)
         {
             if (dtos == null || !dtos.Any())
                 return BadRequest("No data provided");
 
-            using var conn = new NpgsqlConnection(GetConnectionString());
+            await using var conn = new NpgsqlConnection(GetConnectionString());
             await conn.OpenAsync();
-            using var tx = await conn.BeginTransactionAsync();
+            await using var tx = await conn.BeginTransactionAsync();
 
             try
             {
+                // --- Build grade code once (same as in POST) ---
+                string? gradeCode = null;
+                var thicknessRow = dtos.FirstOrDefault(x => x.Specification?.ToLower() == "min. thickness");
+                var colorRow = dtos.FirstOrDefault(x => x.Specification?.ToLower() == "color");
+
+                if (thicknessRow != null && !string.IsNullOrWhiteSpace(thicknessRow.Value) &&
+                    thicknessRow.ItemId != null && thicknessRow.OperationId != null)
+                {
+                    string itemName;
+                    await using (var itemCmd = new NpgsqlCommand(
+                        "SELECT name FROM inventory.item WHERE id = @item_id", conn, tx))
+                    {
+                        itemCmd.Parameters.AddWithValue("@item_id", thicknessRow.ItemId);
+                        itemName = Convert.ToString(await itemCmd.ExecuteScalarAsync()) ?? "";
+                    }
+
+                    string operationCode;
+                    await using (var opCmd = new NpgsqlCommand(
+                        "SELECT operation_code FROM master.operation_master WHERE operation_id = @operation_id", conn, tx))
+                    {
+                        opCmd.Parameters.AddWithValue("@operation_id", thicknessRow.OperationId);
+                        operationCode = Convert.ToString(await opCmd.ExecuteScalarAsync()) ?? "";
+                    }
+
+                    var prefix = itemName.Length >= 3
+                        ? itemName.Substring(0, 3).ToUpper()
+                        : itemName.ToUpper();
+
+                    // Get colorVal from colorRow
+                    string colorVal = "";
+                    if (!string.IsNullOrWhiteSpace(colorRow?.Value))
+                    {
+                        var val = colorRow.Value.Trim().ToUpper();
+                        if (val.Length >= 3)
+                        {
+                            // First two letters + last letter
+                            colorVal = val.Substring(0, 2) + val[^1];
+                        }
+                        else
+                        {
+                            // If less than 3 chars, just take full value
+                            colorVal = val;
+                        }
+                    }
+
+
+                    var thicknessVal = thicknessRow.Value.PadLeft(3, '0');
+                
+
+                    // GradeCode without thickness
+                    gradeCode = prefix + colorVal + operationCode;
+                }
+
+                // --- STEP 1: Fetch all existing rows for this internalWoid ---
+                var existingRows = new List<(int Id, int? ItemId, int? OperationId, string? Specification, string? GradeCode)>();
+                const string selectQuery = @"
+            SELECT id, item_id, operation_id, specification, grade_code
+            FROM planning.contruction
+            WHERE internal_woid = @internal_woid AND is_active = TRUE";
+                await using (var selectCmd = new NpgsqlCommand(selectQuery, conn, tx))
+                {
+                    selectCmd.Parameters.AddWithValue("@internal_woid", internalWoid);
+                    await using var reader = await selectCmd.ExecuteReaderAsync();
+                    while (await reader.ReadAsync())
+                    {
+                        existingRows.Add((
+                            reader.GetInt32(0),
+                            reader.IsDBNull(1) ? null : reader.GetInt32(1),
+                            reader.IsDBNull(2) ? null : reader.GetInt32(2),
+                            reader.IsDBNull(3) ? null : reader.GetString(3),
+                            reader.IsDBNull(4) ? null : reader.GetString(4)
+                        ));
+                    }
+                }
+
+                // --- STEP 2: Process incoming dtos (insert/update/delete) ---
+                var keptIds = new HashSet<int>();
+
                 foreach (var dto in dtos)
                 {
-                    string? gradeCode = null;
-
-                    if (dto.Specification?.ToLower() == "min. thickness" && dto.Value != null && dto.ItemId != null && dto.OperationId != null)
+                    // if value is empty → delete
+                    if (string.IsNullOrWhiteSpace(dto.Value) && dto.Id > 0)
                     {
-                        // Item name
-                        string itemName;
-                        using (var itemCmd = new NpgsqlCommand("SELECT name FROM inventory.item WHERE id = @item_id", conn, tx))
-                        {
-                            itemCmd.Parameters.AddWithValue("@item_id", dto.ItemId);
-                            itemName = (string?)await itemCmd.ExecuteScalarAsync() ?? "";
-                        }
-
-                        // Operation code
-                        string operationCode;
-                        using (var opCmd = new NpgsqlCommand("SELECT code FROM planning.operation WHERE id = @operation_id", conn, tx))
-                        {
-                            opCmd.Parameters.AddWithValue("@operation_id", dto.OperationId);
-                            operationCode = (string?)await opCmd.ExecuteScalarAsync() ?? "";
-                        }
-
-                        // Min Thickness & Item prefix
-                        var prefix = itemName.Length >= 3 ? itemName.Substring(0, 3).ToUpper() : itemName.ToUpper();
-                        var thicknessVal = dto.Value.PadLeft(3, '0');
-
-                        // Color
-                        var colorVal = dtos.FirstOrDefault(x => x.Specification?.ToLower() == "color")?.Value;
-                        if (!string.IsNullOrEmpty(colorVal) && colorVal.Length >= 2)
-                            colorVal = colorVal.Substring(0, 2).ToUpper();
-                        else colorVal = colorVal?.ToUpper() ?? "";
-
-                        gradeCode = prefix + thicknessVal + colorVal + operationCode;
-                    }
-
-                    // Check if record exists
-                    var checkQuery = @"
-                        SELECT COUNT(*) 
-                        FROM planning.contruction
-                        WHERE internal_woid = @internal_woid
-                          AND operation_id = @operation_id
-                          AND product_id = @product_id
-                          AND item_id = @item_id
-                          AND specification = @specification";
-
-                    using var checkCmd = new NpgsqlCommand(checkQuery, conn, tx);
-                    checkCmd.Parameters.AddWithValue("@internal_woid", dto.InternalWoid);
-                    checkCmd.Parameters.AddWithValue("@operation_id", dto.OperationId ?? (object)DBNull.Value);
-                    checkCmd.Parameters.AddWithValue("@product_id", dto.ProductId ?? (object)DBNull.Value);
-                    checkCmd.Parameters.AddWithValue("@item_id", dto.ItemId ?? (object)DBNull.Value);
-                    checkCmd.Parameters.AddWithValue("@specification", dto.Specification ?? (object)DBNull.Value);
-
-                    var exists = (long)await checkCmd.ExecuteScalarAsync() > 0;
-
-                    if (dto.Value == null)
-                    {
-                        var deleteQuery = @"
-                            DELETE FROM planning.contruction
-                            WHERE internal_woid = @internal_woid
-                              AND operation_id = @operation_id
-                              AND product_id = @product_id
-                              AND item_id = @item_id
-                              AND specification = @specification";
-
-                        using var deleteCmd = new NpgsqlCommand(deleteQuery, conn, tx);
-                        deleteCmd.Parameters.AddWithValue("@internal_woid", dto.InternalWoid);
-                        deleteCmd.Parameters.AddWithValue("@operation_id", dto.OperationId ?? (object)DBNull.Value);
-                        deleteCmd.Parameters.AddWithValue("@product_id", dto.ProductId ?? (object)DBNull.Value);
-                        deleteCmd.Parameters.AddWithValue("@item_id", dto.ItemId ?? (object)DBNull.Value);
-                        deleteCmd.Parameters.AddWithValue("@specification", dto.Specification ?? (object)DBNull.Value);
-
+                        const string deleteQuery = @"DELETE FROM planning.contruction WHERE id = @id";
+                        await using var deleteCmd = new NpgsqlCommand(deleteQuery, conn, tx);
+                        deleteCmd.Parameters.AddWithValue("@id", dto.Id);
                         await deleteCmd.ExecuteNonQueryAsync();
+                        continue;
                     }
-                    else if (exists)
-                    {
-                        var updateQuery = @"
-                            UPDATE planning.contruction
-                            SET value = @value,
-                                grade_code = @grade_code,
-                                office_id = @office_id,
-                                updated_by = @updated_by,
-                                updated_on = NOW()
-                            WHERE internal_woid = @internal_woid
-                              AND operation_id = @operation_id
-                              AND product_id = @product_id
-                              AND item_id = @item_id
-                              AND specification = @specification";
 
-                        using var updateCmd = new NpgsqlCommand(updateQuery, conn, tx);
-                        updateCmd.Parameters.AddWithValue("@internal_woid", dto.InternalWoid);
-                        updateCmd.Parameters.AddWithValue("@operation_id", dto.OperationId ?? (object)DBNull.Value);
-                        updateCmd.Parameters.AddWithValue("@product_id", dto.ProductId ?? (object)DBNull.Value);
-                        updateCmd.Parameters.AddWithValue("@item_id", dto.ItemId ?? (object)DBNull.Value);
-                        updateCmd.Parameters.AddWithValue("@specification", dto.Specification ?? (object)DBNull.Value);
+                    if (dto.Id > 0 && !string.IsNullOrWhiteSpace(dto.Value))
+                    {
+                        // update existing row
+                        const string updateQuery = @"
+                    UPDATE planning.contruction
+                    SET value = @value,
+                        grade_code = @grade_code,
+                        office_id = @office_id,
+                        updated_by = @updated_by,
+                        updated_on = NOW(),
+                        is_active = TRUE
+                    WHERE id = @id";
+
+                        await using var updateCmd = new NpgsqlCommand(updateQuery, conn, tx);
+                        updateCmd.Parameters.AddWithValue("@id", dto.Id);
                         updateCmd.Parameters.AddWithValue("@value", dto.Value);
-                        updateCmd.Parameters.AddWithValue("@grade_code", (object?)gradeCode ?? DBNull.Value);
-                        updateCmd.Parameters.AddWithValue("@office_id", dto.OfficeId ?? (object)DBNull.Value);
-                        updateCmd.Parameters.AddWithValue("@updated_by", dto.UpdatedBy ?? (object)DBNull.Value);
+                        updateCmd.Parameters.AddWithValue("@grade_code",
+                            (dto.Specification?.ToLower() == "min. thickness" || dto.Specification?.ToLower() == "color")
+                                ? (object?)gradeCode ?? DBNull.Value
+                                : DBNull.Value);
+                        updateCmd.Parameters.AddWithValue("@office_id", (object?)dto.OfficeId ?? DBNull.Value);
+                        updateCmd.Parameters.AddWithValue("@updated_by", (object?)dto.UpdatedBy ?? DBNull.Value);
 
                         await updateCmd.ExecuteNonQueryAsync();
+                        keptIds.Add(dto.Id);
                     }
-                    else
+                    else if (!string.IsNullOrWhiteSpace(dto.Value))
                     {
-                        var insertQuery = @"
-                            INSERT INTO planning.contruction
-                                (internal_woid, operation_id, product_id, item_id, specification, value, grade_code, office_id, created_by, created_on, updated_by, updated_on, is_active)
-                            VALUES
-                                (@internal_woid, @operation_id, @product_id, @item_id, @specification, @value, @grade_code, @office_id, @created_by, NOW(), @updated_by, NOW(), TRUE)";
+                        // insert new row
+                        const string insertQuery = @"
+                    INSERT INTO planning.contruction
+                        (internal_woid, operation_id, product_id, item_id,
+                         specification, value, grade_code, office_id,
+                         created_by, created_on, updated_by, updated_on, is_active)
+                    VALUES
+                        (@internal_woid, @operation_id, @product_id, @item_id,
+                         @specification, @value, @grade_code, @office_id,
+                         @created_by, NOW(), @updated_by, NOW(), TRUE)
+                    RETURNING id";
 
-                        using var insertCmd = new NpgsqlCommand(insertQuery, conn, tx);
-                        insertCmd.Parameters.AddWithValue("@internal_woid", dto.InternalWoid);
+                        await using var insertCmd = new NpgsqlCommand(insertQuery, conn, tx);
+                        insertCmd.Parameters.AddWithValue("@internal_woid", dto.InternalWoid ?? (object)DBNull.Value);
                         insertCmd.Parameters.AddWithValue("@operation_id", dto.OperationId ?? (object)DBNull.Value);
                         insertCmd.Parameters.AddWithValue("@product_id", dto.ProductId ?? (object)DBNull.Value);
                         insertCmd.Parameters.AddWithValue("@item_id", dto.ItemId ?? (object)DBNull.Value);
                         insertCmd.Parameters.AddWithValue("@specification", dto.Specification ?? (object)DBNull.Value);
                         insertCmd.Parameters.AddWithValue("@value", dto.Value);
-                        insertCmd.Parameters.AddWithValue("@grade_code", (object?)gradeCode ?? DBNull.Value);
+                        insertCmd.Parameters.AddWithValue("@grade_code",
+                            (dto.Specification?.ToLower() == "min. thickness" || dto.Specification?.ToLower() == "color")
+                                ? (object?)gradeCode ?? DBNull.Value
+                                : DBNull.Value);
                         insertCmd.Parameters.AddWithValue("@office_id", dto.OfficeId ?? (object)DBNull.Value);
                         insertCmd.Parameters.AddWithValue("@created_by", dto.CreatedBy ?? (object)DBNull.Value);
                         insertCmd.Parameters.AddWithValue("@updated_by", dto.UpdatedBy ?? (object)DBNull.Value);
 
-                        await insertCmd.ExecuteNonQueryAsync();
+                        var newId = Convert.ToInt32(await insertCmd.ExecuteScalarAsync());
+                        keptIds.Add(newId);
+                    }
+                }
+
+                // --- STEP 3: Mark missing rows inactive ---
+                foreach (var row in existingRows)
+                {
+                    if (!keptIds.Contains(row.Id))
+                    {
+                        const string inactiveQuery = @"
+                    UPDATE planning.contruction
+                    SET is_active = FALSE, updated_on = NOW()
+                    WHERE id = @id";
+                        await using var inactiveCmd = new NpgsqlCommand(inactiveQuery, conn, tx);
+                        inactiveCmd.Parameters.AddWithValue("@id", row.Id);
+                        await inactiveCmd.ExecuteNonQueryAsync();
                     }
                 }
 
                 await tx.CommitAsync();
+                return Ok("Specifications updated successfully");
             }
-            catch
+            catch (Exception ex)
             {
                 await tx.RollbackAsync();
-                throw;
+                return StatusCode(500, $"Error updating specifications: {ex.Message}");
             }
-
-            return Ok("Specifications updated successfully");
         }
 
         // ✅ DELETE by internalWoid (soft delete)
@@ -324,70 +414,6 @@ namespace vaulterpAPI.Controllers.Planning
                 return NotFound(new { message = $"No active rows found for internal_woid = {internalWoid}" });
 
             return Ok(new { message = $"{rows} rows deleted with internal_woid = {internalWoid}" });
-        }
-
-        // ✅ GET by itemId, internalWoid, operationId
-        [HttpGet("by-grade")]
-        public async Task<IActionResult> GetByGrade([FromQuery] int internalWoid, [FromQuery] int operationId)
-        {
-            var list = new List<ContructionDto>();
-            using var conn = new NpgsqlConnection(GetConnectionString());
-
-            string query = @"
-        SELECT * 
-        FROM planning.contruction
-        WHERE internal_woid = @internal_woid
-          AND operation_id = @operation_id
-          AND is_active = TRUE";
-
-            using var cmd = new NpgsqlCommand(query, conn);
-            cmd.Parameters.AddWithValue("@internal_woid", internalWoid);
-            cmd.Parameters.AddWithValue("@operation_id", operationId);
-
-            await conn.OpenAsync();
-            using var reader = await cmd.ExecuteReaderAsync();
-            while (await reader.ReadAsync())
-            {
-                list.Add(new ContructionDto
-                {
-                    Id = reader.GetInt32(reader.GetOrdinal("id")),
-                    InternalWoid = reader.IsDBNull(reader.GetOrdinal("internal_woid")) ? null : reader.GetInt32(reader.GetOrdinal("internal_woid")),
-                    OperationId = reader.IsDBNull(reader.GetOrdinal("operation_id")) ? null : reader.GetInt32(reader.GetOrdinal("operation_id")),
-                    ProductId = reader.IsDBNull(reader.GetOrdinal("product_id")) ? null : reader.GetInt32(reader.GetOrdinal("product_id")),
-                    ItemId = reader.IsDBNull(reader.GetOrdinal("item_id")) ? null : reader.GetInt32(reader.GetOrdinal("item_id")),
-                    Specification = reader.IsDBNull(reader.GetOrdinal("specification")) ? null : reader.GetString(reader.GetOrdinal("specification")),
-                    gradecode = reader.IsDBNull(reader.GetOrdinal("grade_code")) ? null : reader.GetString(reader.GetOrdinal("grade_code")),
-                    Value = reader.IsDBNull(reader.GetOrdinal("value")) ? null : reader.GetString(reader.GetOrdinal("value")),
-                    OfficeId = reader.IsDBNull(reader.GetOrdinal("office_id")) ? null : reader.GetInt32(reader.GetOrdinal("office_id")),
-                    IsActive = reader.IsDBNull(reader.GetOrdinal("is_active")) ? null : reader.GetBoolean(reader.GetOrdinal("is_active")),
-                    CreatedOn = reader.IsDBNull(reader.GetOrdinal("created_on")) ? null : reader.GetDateTime(reader.GetOrdinal("created_on")),
-                    CreatedBy = reader.IsDBNull(reader.GetOrdinal("created_by")) ? null : reader.GetInt32(reader.GetOrdinal("created_by")),
-                    UpdatedBy = reader.IsDBNull(reader.GetOrdinal("updated_by")) ? null : reader.GetInt32(reader.GetOrdinal("updated_by")),
-                    UpdatedOn = reader.IsDBNull(reader.GetOrdinal("updated_on")) ? null : reader.GetDateTime(reader.GetOrdinal("updated_on"))
-                });
-            }
-
-            var grouped = list
-                .GroupBy(x => new { x.InternalWoid, x.OperationId, x.ItemId, x.gradecode })
-                .Select(g => new
-                {
-                    internalWoid = g.Key.InternalWoid,
-                    operationId = g.Key.OperationId,
-                    itemId = g.Key.ItemId,
-                    gradecode = g.Key.gradecode,
-                    specifications = g.Select(i => new
-                    {
-                        i.Id,
-                        i.Specification,
-                        i.Value,
-                        i.CreatedOn,
-                        i.CreatedBy,
-                        i.UpdatedBy,
-                        i.UpdatedOn
-                    }).ToList()
-                }).ToList();
-
-            return Ok(grouped);
         }
 
         // GET itemIds by internalWoid
@@ -491,5 +517,165 @@ namespace vaulterpAPI.Controllers.Planning
             return Ok(list);
         }
 
+        // GET distinct grade codes by internalWoid
+        [HttpGet("gradecodes-by-woid")]
+        public async Task<IActionResult> GetGradeCodesByInternalWoid([FromQuery] int internalWoid)
+        {
+            var gradeCodes = new List<string>();
+            using var conn = new NpgsqlConnection(GetConnectionString());
+
+            var query = @"
+        SELECT DISTINCT grade_code
+        FROM planning.contruction
+        WHERE internal_woid = @internal_woid
+          AND is_active = TRUE
+          AND grade_code IS NOT NULL";
+
+            using var cmd = new NpgsqlCommand(query, conn);
+            cmd.Parameters.AddWithValue("@internal_woid", internalWoid);
+
+            await conn.OpenAsync();
+            using var reader = await cmd.ExecuteReaderAsync();
+            while (await reader.ReadAsync())
+            {
+                gradeCodes.Add(reader.GetString(0));
+            }
+
+            return Ok(gradeCodes);
+        }
+
+        [HttpGet("by-item-woid-grouped")]
+        public async Task<IActionResult> GetByItemOfficeAndWoidGrouped([FromQuery] int itemId, [FromQuery] int officeId, [FromQuery] int internalWoid)
+        {
+            var list = new List<ContructionDto>();
+            using var conn = new NpgsqlConnection(GetConnectionString());
+
+            var query = @"
+        SELECT * 
+        FROM planning.contruction
+        WHERE item_id = @item_id
+          AND office_id = @office_id
+          AND internal_woid = @internal_woid
+          AND is_active = TRUE";
+
+            using var cmd = new NpgsqlCommand(query, conn);
+            cmd.Parameters.AddWithValue("@item_id", itemId);
+            cmd.Parameters.AddWithValue("@office_id", officeId);
+            cmd.Parameters.AddWithValue("@internal_woid", internalWoid);
+
+            await conn.OpenAsync();
+            using var reader = await cmd.ExecuteReaderAsync();
+            while (await reader.ReadAsync())
+            {
+                list.Add(new ContructionDto
+                {
+                    Id = reader.GetInt32(reader.GetOrdinal("id")),
+                    InternalWoid = reader.IsDBNull(reader.GetOrdinal("internal_woid")) ? null : reader.GetInt32(reader.GetOrdinal("internal_woid")),
+                    OperationId = reader.IsDBNull(reader.GetOrdinal("operation_id")) ? null : reader.GetInt32(reader.GetOrdinal("operation_id")),
+                    ProductId = reader.IsDBNull(reader.GetOrdinal("product_id")) ? null : reader.GetInt32(reader.GetOrdinal("product_id")),
+                    ItemId = reader.IsDBNull(reader.GetOrdinal("item_id")) ? null : reader.GetInt32(reader.GetOrdinal("item_id")),
+                    Specification = reader.IsDBNull(reader.GetOrdinal("specification")) ? null : reader.GetString(reader.GetOrdinal("specification")),
+                    gradecode = reader.IsDBNull(reader.GetOrdinal("grade_code")) ? null : reader.GetString(reader.GetOrdinal("grade_code")),
+                    Value = reader.IsDBNull(reader.GetOrdinal("value")) ? null : reader.GetString(reader.GetOrdinal("value")),
+                    OfficeId = reader.IsDBNull(reader.GetOrdinal("office_id")) ? null : reader.GetInt32(reader.GetOrdinal("office_id")),
+                    IsActive = reader.IsDBNull(reader.GetOrdinal("is_active")) ? null : reader.GetBoolean(reader.GetOrdinal("is_active")),
+                    CreatedOn = reader.IsDBNull(reader.GetOrdinal("created_on")) ? null : reader.GetDateTime(reader.GetOrdinal("created_on")),
+                    CreatedBy = reader.IsDBNull(reader.GetOrdinal("created_by")) ? null : reader.GetInt32(reader.GetOrdinal("created_by")),
+                    UpdatedBy = reader.IsDBNull(reader.GetOrdinal("updated_by")) ? null : reader.GetInt32(reader.GetOrdinal("updated_by")),
+                    UpdatedOn = reader.IsDBNull(reader.GetOrdinal("updated_on")) ? null : reader.GetDateTime(reader.GetOrdinal("updated_on"))
+                });
+            }
+
+            var grouped = list
+                .GroupBy(x => new { x.ItemId, x.gradecode, x.OperationId, x.InternalWoid })
+                .Select(g => new
+                {
+                    ItemId = g.Key.ItemId,
+                    GradeCode = g.Key.gradecode,
+                    ProductId = g.FirstOrDefault()?.ProductId,
+                    OperationId = g.Key.OperationId,
+                    InternalWoid = g.Key.InternalWoid,
+                    Specifications = g.Select(i => new
+                    {
+                        i.Id,
+                        i.Specification,
+                        i.Value,
+                        i.CreatedOn,
+                        i.CreatedBy,
+                        i.UpdatedBy,
+                        i.UpdatedOn
+                    }).ToList()
+                })
+                .ToList();
+
+            return Ok(grouped);
+        }
+
+        [HttpGet("by-operation-woid-grouped")]
+        public async Task<IActionResult> GetByoperationOfficeAndWoid([FromQuery] int operationId, [FromQuery] int officeId, [FromQuery] int internalWoid)
+        {
+            var list = new List<ContructionDto>();
+            using var conn = new NpgsqlConnection(GetConnectionString());
+
+            var query = @"
+        SELECT * 
+        FROM planning.contruction
+        WHERE operation_id = @operation_id
+          AND office_id = @office_id
+          AND internal_woid = @internal_woid
+          AND is_active = TRUE";
+
+            using var cmd = new NpgsqlCommand(query, conn);
+            cmd.Parameters.AddWithValue("@operation_id", operationId);
+            cmd.Parameters.AddWithValue("@office_id", officeId);
+            cmd.Parameters.AddWithValue("@internal_woid", internalWoid);
+
+            await conn.OpenAsync();
+            using var reader = await cmd.ExecuteReaderAsync();
+            while (await reader.ReadAsync())
+            {
+                list.Add(new ContructionDto
+                {
+                    Id = reader.GetInt32(reader.GetOrdinal("id")),
+                    InternalWoid = reader.IsDBNull(reader.GetOrdinal("internal_woid")) ? null : reader.GetInt32(reader.GetOrdinal("internal_woid")),
+                    OperationId = reader.IsDBNull(reader.GetOrdinal("operation_id")) ? null : reader.GetInt32(reader.GetOrdinal("operation_id")),
+                    ProductId = reader.IsDBNull(reader.GetOrdinal("product_id")) ? null : reader.GetInt32(reader.GetOrdinal("product_id")),
+                    ItemId = reader.IsDBNull(reader.GetOrdinal("item_id")) ? null : reader.GetInt32(reader.GetOrdinal("item_id")),
+                    Specification = reader.IsDBNull(reader.GetOrdinal("specification")) ? null : reader.GetString(reader.GetOrdinal("specification")),
+                    gradecode = reader.IsDBNull(reader.GetOrdinal("grade_code")) ? null : reader.GetString(reader.GetOrdinal("grade_code")),
+                    Value = reader.IsDBNull(reader.GetOrdinal("value")) ? null : reader.GetString(reader.GetOrdinal("value")),
+                    OfficeId = reader.IsDBNull(reader.GetOrdinal("office_id")) ? null : reader.GetInt32(reader.GetOrdinal("office_id")),
+                    IsActive = reader.IsDBNull(reader.GetOrdinal("is_active")) ? null : reader.GetBoolean(reader.GetOrdinal("is_active")),
+                    CreatedOn = reader.IsDBNull(reader.GetOrdinal("created_on")) ? null : reader.GetDateTime(reader.GetOrdinal("created_on")),
+                    CreatedBy = reader.IsDBNull(reader.GetOrdinal("created_by")) ? null : reader.GetInt32(reader.GetOrdinal("created_by")),
+                    UpdatedBy = reader.IsDBNull(reader.GetOrdinal("updated_by")) ? null : reader.GetInt32(reader.GetOrdinal("updated_by")),
+                    UpdatedOn = reader.IsDBNull(reader.GetOrdinal("updated_on")) ? null : reader.GetDateTime(reader.GetOrdinal("updated_on"))
+                });
+            }
+
+            var grouped = list
+                .GroupBy(x => new { x.ItemId, x.gradecode, x.OperationId, x.InternalWoid })
+                .Select(g => new
+                {
+                    ItemId = g.Key.ItemId,
+                    GradeCode = g.Key.gradecode,
+                    ProductId = g.FirstOrDefault()?.ProductId,
+                    OperationId = g.Key.OperationId,
+                    InternalWoid = g.Key.InternalWoid,
+                    Specifications = g.Select(i => new
+                    {
+                        i.Id,
+                        i.Specification,
+                        i.Value,
+                        i.CreatedOn,
+                        i.CreatedBy,
+                        i.UpdatedBy,
+                        i.UpdatedOn
+                    }).ToList()
+                })
+                .ToList();
+
+            return Ok(grouped);
+        }
     }
 }

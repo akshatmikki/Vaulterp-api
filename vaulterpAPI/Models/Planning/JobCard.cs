@@ -17,6 +17,8 @@
         public string? Remark { get; set; }
         public bool? IsActive { get; set; }
         public int? OfficeId { get; set; }
+
+        public string? GradeCode { get; set; }
         public int? CreatedBy { get; set; }
         public DateTime? CreatedOn { get; set; }
         public int? UpdatedBy { get; set; }

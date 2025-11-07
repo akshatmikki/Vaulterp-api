@@ -34,8 +34,8 @@ namespace vaulterpAPI.Controllers.work_order
                         
                     var insertMasterCmd = new NpgsqlCommand(@"
 INSERT INTO work_order.work_order_master
-(party_id, po_no, po_date, board_name, po_amount, is_active, office_id, createdon, createdby, delivery_date, total_deliverables)
-VALUES(@party_id, @po_no, @po_date, @board_name, @po_amount, @is_active, @office_id, @createdon, @createdby, @delivery_date, @total_deliverables)
+(party_id, po_no, po_date, board_name, po_amount, is_active, office_id, createdon, createdby, delivery_date, total_deliverables,process_id)
+VALUES(@party_id, @po_no, @po_date, @board_name, @po_amount, @is_active, @office_id, @createdon, @createdby, @delivery_date, @total_deliverables,@process_id)
 RETURNING id", conn, tran);
 
 
@@ -50,6 +50,7 @@ RETURNING id", conn, tran);
                         insertMasterCmd.Parameters.AddWithValue("@po_date", (object?)workOrder.PoDate ?? DBNull.Value);
                         insertMasterCmd.Parameters.AddWithValue("@delivery_date", (object?)workOrder.DeliveryDate ?? DBNull.Value);
                         insertMasterCmd.Parameters.AddWithValue("@total_deliverables", (object?)workOrder.TotalDeliverable ?? DBNull.Value);
+                        insertMasterCmd.Parameters.AddWithValue("@process_id", (object?)workOrder.ProcessId ?? DBNull.Value);
 
                         int masterId = Convert.ToInt32(insertMasterCmd.ExecuteScalar());
 
@@ -87,7 +88,6 @@ RETURNING id", conn, tran);
             }
         }
 
-
         [HttpPut("{id}")]
         public IActionResult UpdateWorkOrder(int id, [FromBody] WorkOrderMaster workOrder)
         {
@@ -111,13 +111,14 @@ RETURNING id", conn, tran);
                         updatedon = @updatedon,
                         updatedby = @updatedby,
                         delivery_date = @delivery_date,
-total_deliverables = @total_deliverables
+                        total_deliverables = @total_deliverables,
+                        process_id = @process_id
                     WHERE id = @id", conn, tran);
 
                         updateMasterCmd.Parameters.AddWithValue("@id", id);
                         updateMasterCmd.Parameters.AddWithValue("@party_id", workOrder.PartyId);
-                        updateMasterCmd.Parameters.AddWithValue("@po_date", (object?)workOrder.PoDate ?? DBNull.Value);
                         updateMasterCmd.Parameters.AddWithValue("@po_no", (object?)workOrder.PoNo ?? DBNull.Value);
+                        updateMasterCmd.Parameters.AddWithValue("@po_date", (object?)workOrder.PoDate ?? DBNull.Value);
                         updateMasterCmd.Parameters.AddWithValue("@board_name", (object?)workOrder.BoardName ?? DBNull.Value);
                         updateMasterCmd.Parameters.AddWithValue("@po_amount", (object?)workOrder.PoAmount ?? DBNull.Value);
                         updateMasterCmd.Parameters.AddWithValue("@is_active", workOrder.IsActive ?? 1);
@@ -126,41 +127,80 @@ total_deliverables = @total_deliverables
                         updateMasterCmd.Parameters.AddWithValue("@updatedby", (object?)workOrder.UpdatedBy ?? DBNull.Value);
                         updateMasterCmd.Parameters.AddWithValue("@delivery_date", (object?)workOrder.DeliveryDate ?? DBNull.Value);
                         updateMasterCmd.Parameters.AddWithValue("@total_deliverables", (object?)workOrder.TotalDeliverable ?? DBNull.Value);
+                        updateMasterCmd.Parameters.AddWithValue("@process_id", (object?)workOrder.ProcessId ?? DBNull.Value);
 
                         updateMasterCmd.ExecuteNonQuery();
 
-                        // Step 2: Update existing products only (based on matching product_id and wo_id)
+                        // Step 2: Get existing product IDs for this work order
+                        var existingProductIds = new List<int>();
+                        var getExistingCmd = new NpgsqlCommand("SELECT product_id FROM work_order.work_order_product WHERE wo_id = @wo_id", conn, tran);
+                        getExistingCmd.Parameters.AddWithValue("@wo_id", id);
+                        using (var reader = getExistingCmd.ExecuteReader())
+                        {
+                            while (reader.Read())
+                            {
+                                existingProductIds.Add(reader.GetInt32(0));
+                            }
+                        }
+
+                        // Step 3: Loop through incoming products
                         if (workOrder.Products != null && workOrder.Products.Count > 0)
                         {
                             foreach (var product in workOrder.Products)
                             {
-                                var updateProductCmd = new NpgsqlCommand(@"
-                            UPDATE work_order.work_order_product
-                            SET quantity = @quantity,
-                                store = @store,
-                                updatedon = @updatedon,
-                                updatedby = @updatedby
-                            WHERE wo_id = @wo_id AND product_id = @product_id", conn, tran);
-
-                                updateProductCmd.Parameters.AddWithValue("@wo_id", id);
-                                updateProductCmd.Parameters.AddWithValue("@product_id", product.ProductId);
-                                updateProductCmd.Parameters.AddWithValue("@quantity", (object?)product.Quantity ?? DBNull.Value);
-                                updateProductCmd.Parameters.AddWithValue("@store", (object?)product.Store ?? DBNull.Value);
-                                updateProductCmd.Parameters.AddWithValue("@updatedon", DateTime.Now);
-                                updateProductCmd.Parameters.AddWithValue("@updatedby", (object?)product.UpdatedBy ?? DBNull.Value);
-
-                                int rowsAffected = updateProductCmd.ExecuteNonQuery();
-
-                                // Optional: if no row affected, you can return error if strict match is required
-                                if (rowsAffected == 0)
+                                if (existingProductIds.Contains(product.ProductId))
                                 {
-                                    // Skipped silently as per your instruction: don't insert new if no match
+                                    // Update existing product
+                                    var updateProductCmd = new NpgsqlCommand(@"
+                                UPDATE work_order.work_order_product
+                                SET quantity = @quantity,
+                                    store = @store,
+                                    updatedon = @updatedon,
+                                    updatedby = @updatedby
+                                WHERE wo_id = @wo_id AND product_id = @product_id", conn, tran);
+
+                                    updateProductCmd.Parameters.AddWithValue("@wo_id", id);
+                                    updateProductCmd.Parameters.AddWithValue("@product_id", product.ProductId);
+                                    updateProductCmd.Parameters.AddWithValue("@quantity", (object?)product.Quantity ?? DBNull.Value);
+                                    updateProductCmd.Parameters.AddWithValue("@store", (object?)product.Store ?? DBNull.Value);
+                                    updateProductCmd.Parameters.AddWithValue("@updatedon", DateTime.Now);
+                                    updateProductCmd.Parameters.AddWithValue("@updatedby", (object?)product.UpdatedBy ?? DBNull.Value);
+
+                                    updateProductCmd.ExecuteNonQuery();
+
+                                    existingProductIds.Remove(product.ProductId); // mark as processed
+                                }
+                                else
+                                {
+                                    // Insert new product
+                                    var insertProductCmd = new NpgsqlCommand(@"
+                                INSERT INTO work_order.work_order_product
+                                (wo_id, product_id, quantity, store, createdon, createdby)
+                                VALUES (@wo_id, @product_id, @quantity, @store, @createdon, @createdby)", conn, tran);
+
+                                    insertProductCmd.Parameters.AddWithValue("@wo_id", id);
+                                    insertProductCmd.Parameters.AddWithValue("@product_id", product.ProductId);
+                                    insertProductCmd.Parameters.AddWithValue("@quantity", (object?)product.Quantity ?? DBNull.Value);
+                                    insertProductCmd.Parameters.AddWithValue("@store", (object?)product.Store ?? DBNull.Value);
+                                    insertProductCmd.Parameters.AddWithValue("@createdon", DateTime.Now);
+                                    insertProductCmd.Parameters.AddWithValue("@createdby", (object?)product.CreatedBy ?? DBNull.Value);
+
+                                    insertProductCmd.ExecuteNonQuery();
                                 }
                             }
                         }
 
+                        // Step 4: Delete removed products
+                        foreach (var removeProductId in existingProductIds)
+                        {
+                            var deleteProductCmd = new NpgsqlCommand("DELETE FROM work_order.work_order_product WHERE wo_id = @wo_id AND product_id = @product_id", conn, tran);
+                            deleteProductCmd.Parameters.AddWithValue("@wo_id", id);
+                            deleteProductCmd.Parameters.AddWithValue("@product_id", removeProductId);
+                            deleteProductCmd.ExecuteNonQuery();
+                        }
+
                         tran.Commit();
-                        return Ok(new { message = "Work order and matching products updated successfully", id = id });
+                        return Ok(new { message = "Work order and products updated successfully", id = id });
                     }
                     catch (Exception ex)
                     {
@@ -249,7 +289,8 @@ total_deliverables = @total_deliverables
                                 UpdatedBy = reader["updatedby"] as int?,
                                 Products = new List<WorkOrderProduct>(),
                                 DeliveryDate = reader["delivery_date"] as DateTime?,
-                                TotalDeliverable = reader["total_deliverables"] as int?
+                                TotalDeliverable = reader["total_deliverables"] as int?,
+                                ProcessId = reader["process_id"] as int?
                             };
                             workOrders.Add(master);
                         }
@@ -340,6 +381,7 @@ total_deliverables = @total_deliverables
                                 UpdatedBy = reader["updatedby"] as int?,
                                 DeliveryDate = reader["delivery_date"] as DateTime?,
                                 TotalDeliverable = reader["total_deliverables"] as int?,
+                                ProcessId= reader["process_id"] as int?,
                                 Products = new List<WorkOrderProduct>()
                             };
                         }

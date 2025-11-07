@@ -189,16 +189,16 @@ namespace vaulterpAPI.Controllers.Expense
             string query = @"
                 WITH unified AS (
 
-                    SELECT 
-                        id,
-                        asset_id,
-                        'Spare Part Service' AS expense_type,
-                        spare_name AS expense_subtype,
-                        checkout_datetime::date AS date_from,
-                        COALESCE(return_date::date, tentative_return_date::date) AS date_to,
-                        spare_amount AS amount,
-                        'Spare Part Service' AS source
-                    FROM asset.asset_checkout  
+                    SELECT
+    id,
+    asset_id,
+    'Spare Part Service' AS expense_type,
+    spare_id::text AS expense_subtype, -- assuming spare_id is the identifier for the spare part
+    issue_date::date AS date_from,
+    COALESCE(actual_return_date::date, expected_return_date::date) AS date_to,
+    net_cost AS amount,
+    'Spare Part Service' AS source
+FROM asset.asset_spare_maintenance
 
                     UNION ALL
 
@@ -279,13 +279,13 @@ namespace vaulterpAPI.Controllers.Expense
 
             string query = @"
         WITH unified AS (
-            SELECT 
-                'Spare Part Service' AS expense_type,
-                spare_name AS expense_subtype,
-                checkout_datetime::date AS date_from,
-                COALESCE(return_date::date, tentative_return_date::date) AS date_to,
-                spare_amount AS amount
-            FROM asset.asset_checkout  
+           SELECT 
+    'Spare Part Service' AS expense_type,
+    spare_id::text AS expense_subtype,  
+    issue_date::date AS date_from,       
+    COALESCE(actual_return_date::date, expected_return_date::date) AS date_to, 
+    net_cost AS amount                  
+FROM asset.asset_spare_maintenance
 
             UNION ALL
 
@@ -313,7 +313,7 @@ namespace vaulterpAPI.Controllers.Expense
         SELECT 
             expense_type,
             COALESCE(expense_subtype, 'N/A') AS expense_subtype,
-            SUM(amount) AS total_amount
+            SUM(COALESCE(amount, 0)) AS total_amount
         FROM unified
         WHERE date_from >= @StartDate AND date_to <= @EndDate
         GROUP BY expense_type, expense_subtype
@@ -337,7 +337,9 @@ namespace vaulterpAPI.Controllers.Expense
                             {
                                 ExpenseType = reader["expense_type"].ToString(),
                                 ExpenseSubType = reader["expense_subtype"].ToString(),
-                                TotalAmount = Convert.ToDecimal(reader["total_amount"])
+                                TotalAmount = reader["total_amount"] == DBNull.Value
+    ? 0
+    : Convert.ToDecimal(reader["total_amount"])
                             });
                         }
                     }

@@ -326,5 +326,67 @@ namespace vaulterpAPI.Controllers.Asset
                 return StatusCode(500, new { message = "Error fetching spares by assetId", error = ex.Message });
             }
         }
+        // ✅ Get spare(s) by spare_name (supports partial match)
+        [HttpGet("name/{spareName}")]
+        public IActionResult GetSparesByName(string spareName)
+        {
+            try
+            {
+                var spares = new List<dynamic>();
+                using var conn = new NpgsqlConnection(GetConnectionString());
+                conn.Open();
+
+                var cmd = new NpgsqlCommand(@"
+            SELECT spare_id, spare_code, spare_name, part_number, category,
+                   specification, unit_of_measure, current_stock,
+                   reorder_level, reorder_quantity, location, linked_asset_id,
+                   vendor_name, purchase_rate, average_cost, lead_time_days,
+                   criticality, warranty_expiry, remarks, created_at, updated_at
+            FROM asset.asset_spare_master
+            WHERE LOWER(spare_name) LIKE LOWER(@spareName)
+            ORDER BY spare_id DESC", conn);
+
+                // Use ILIKE for case-insensitive search in Postgres
+                cmd.Parameters.AddWithValue("@spareName", $"%{spareName}%");
+
+                using var reader = cmd.ExecuteReader();
+                while (reader.Read())
+                {
+                    spares.Add(new
+                    {
+                        SpareId = (int)reader["spare_id"],
+                        SpareCode = reader["spare_code"].ToString(),
+                        SpareName = reader["spare_name"].ToString(),
+                        PartNumber = reader["part_number"]?.ToString(),
+                        Category = reader["category"]?.ToString(),
+                        Specification = reader["specification"]?.ToString(),
+                        UnitOfMeasure = reader["unit_of_measure"].ToString(),
+                        CurrentStock = reader["current_stock"] is DBNull ? 0 : (int)reader["current_stock"],
+                        ReorderLevel = reader["reorder_level"] is DBNull ? 0 : (int)reader["reorder_level"],
+                        ReorderQuantity = reader["reorder_quantity"] is DBNull ? 0 : (int)reader["reorder_quantity"],
+                        Location = reader["location"]?.ToString(),
+                        LinkedAssetId = reader["linked_asset_id"] is DBNull ? null : (int?)reader["linked_asset_id"],
+                        VendorName = reader["vendor_name"]?.ToString(),
+                        PurchaseRate = reader["purchase_rate"] is DBNull ? 0 : (decimal)reader["purchase_rate"],
+                        AverageCost = reader["average_cost"] is DBNull ? 0 : (decimal)reader["average_cost"],
+                        LeadTimeDays = reader["lead_time_days"] is DBNull ? 0 : (int)reader["lead_time_days"],
+                        Criticality = reader["criticality"]?.ToString(),
+                        WarrantyExpiry = reader["warranty_expiry"] is DBNull ? null : (DateTime?)reader["warranty_expiry"],
+                        Remarks = reader["remarks"]?.ToString(),
+                        CreatedAt = (DateTime)reader["created_at"],
+                        UpdatedAt = (DateTime)reader["updated_at"]
+                    });
+                }
+
+                if (spares.Count == 0)
+                    return NotFound(new { message = "No spares found with the given name" });
+
+                return Ok(spares);
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new { message = "Error fetching spares by name", error = ex.Message });
+            }
+        }
     }
 }

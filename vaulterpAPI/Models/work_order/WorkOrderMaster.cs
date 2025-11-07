@@ -23,6 +23,8 @@ namespace vaulterpAPI.Models.work_order
 
         public int? TotalDeliverable { get; set; }
 
+        public int? ProcessId { get; set; }
+
         // Child Table
         public List<WorkOrderProduct>? Products { get; set; }
     }
@@ -62,11 +64,16 @@ namespace vaulterpAPI.Models.work_order
         public DateTime DispatchDate { get; set; }
         public int TotalDeliverable { get; set; }
         public DateTime DeliveryDate { get; set; }
+        public string BoardName { get; set; }       // Board name
+        public string PoNo { get; set; }            // PO number
+        public int PartyId { get; set; }
         public bool IsActive { get; set; } = true;
         public DateTime? CreatedOn { get; set; }
         public string? CreatedBy { get; set; }
         public DateTime? UpdatedOn { get; set; }
         public string? UpdatedBy { get; set; }
+
+     
     }
 
 }

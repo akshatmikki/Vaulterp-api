@@ -29,42 +29,55 @@ namespace vaulterpAPI.Controllers.Identity
             conn.Open();
 
             var cmd = new NpgsqlCommand(@"
-    SELECT u.*, e.employee_name
-    FROM identity.user u
-    JOIN master.employee_master e ON u.employee_id = e.employee_id
-    WHERE LOWER(u.email) = LOWER(@email) AND u.is_active = TRUE", conn);
+                SELECT u.*, e.employee_name
+                FROM identity.user u
+                JOIN master.employee_master e ON u.employee_id = e.employee_id
+                WHERE LOWER(u.email) = LOWER(@email) AND u.is_active = TRUE", conn);
 
             cmd.Parameters.AddWithValue("@email", login.Email);
 
             using var reader = cmd.ExecuteReader();
             if (!reader.Read())
-            {
                 return Unauthorized(new { message = "Invalid credentials" });
-            }
 
             var storedHash = reader["password_hash"].ToString();
-
-            bool passwordMatch = BCrypt.Net.BCrypt.Verify(login.Password, storedHash);
-           
-            if (!passwordMatch)
+            if (!BCrypt.Net.BCrypt.Verify(login.Password, storedHash))
                 return Unauthorized(new { message = "Invalid credentials" });
 
-            var userId = (int)reader["id"];
-            var userTypeId = (int)reader["usertype_id"];
-            var employeeName = reader["employee_name"]?.ToString();
+            // Parse allowed pages correctly
+            var allowedPagesRaw = reader["allowedpages"]?.ToString() ?? "";
+            string[] allowedPages = allowedPagesRaw
+                .Trim('{', '}')
+                .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Select(p => p.Trim('"')) // remove any quotes
+                .ToArray();
 
+            var userDto = new UserDto
+            {
+                Id = (int)reader["id"],
+                Email = reader["email"]?.ToString(),
+                PasswordHash = null, // never return password hash
+                UsertypeId = (int)reader["usertype_id"],
+                EmployeeId = (int)reader["employee_id"],
+                AllowedPages = reader["allowedpages"] as string[] ?? Array.Empty<string>(),
+                OfficeId = reader["office_id"] as int?,
+                IsFirstLogin = (bool)reader["is_first_login"],
+                IsActive = (bool)reader["is_active"],
+                LastLogin = reader["last_login"] as DateTime?,
+                CreatedOn = (DateTime)reader["created_on"]
+            };
 
+            // Create JWT token
             var tokenHandler = new JwtSecurityTokenHandler();
             var key = Encoding.UTF8.GetBytes(_configuration["Jwt:Key"]);
-
             var tokenDescriptor = new SecurityTokenDescriptor
             {
                 Subject = new ClaimsIdentity(new[]
                 {
-            new Claim(ClaimTypes.NameIdentifier, userId.ToString()),
-            new Claim(ClaimTypes.Email, login.Email),
-            new Claim(ClaimTypes.Role, userTypeId.ToString())
-        }),
+                    new Claim(ClaimTypes.NameIdentifier, userDto.Id.ToString()),
+                    new Claim(ClaimTypes.Email, userDto.Email ?? ""),
+                    new Claim(ClaimTypes.Role, userDto.UsertypeId.ToString())
+                }),
                 Expires = DateTime.UtcNow.AddHours(4),
                 SigningCredentials = new SigningCredentials(new SymmetricSecurityKey(key), SecurityAlgorithms.HmacSha256Signature)
             };
@@ -72,25 +85,15 @@ namespace vaulterpAPI.Controllers.Identity
             var token = tokenHandler.CreateToken(tokenDescriptor);
             var jwt = tokenHandler.WriteToken(token);
 
-         
             return Ok(new
             {
                 token = jwt,
-                user = new
-                {
-                    id = userId,
-                    email = login.Email,
-                    usertypeId = userTypeId,
-                    username = employeeName // 👈 Added only this
-
-                }
+                user = userDto
             });
         }
-
     }
 
-
-        public class LoginRequest
+    public class LoginRequest
     {
         public string Email { get; set; } = "";
         public string Password { get; set; } = "";

@@ -36,7 +36,8 @@ builder.Services.AddCors(options =>
             "https://vault-erp.vercel.app",
             "http://localhost:49816",
             "https://admin.urest.in:8096",
-            "https://admin.urest.in:8094"
+            "https://admin.urest.in:8094",
+            "http://localhost:57858"
         )
         .AllowAnyHeader()
         .AllowAnyMethod()

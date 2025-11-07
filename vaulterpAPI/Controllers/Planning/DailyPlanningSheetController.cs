@@ -133,5 +133,43 @@ namespace vaulterpAPI.Controllers.Planning
 
             return rows > 0 ? Ok(new { message = "Planning deleted (soft)" }) : NotFound();
         }
+
+        // ✅ GET Target by OfficeId + InternalWorkOrderId + OperationId
+        [HttpGet("target")]
+        public async Task<IActionResult> GetTarget(
+            [FromQuery] int officeId,
+            [FromQuery] int internalWorkOrderId,
+            [FromQuery] int operationId)
+        {
+            int? target = null;
+
+            using var conn = new NpgsqlConnection(GetConnectionString());
+            await conn.OpenAsync();
+
+            var query = @"
+        SELECT target
+        FROM planning.daily_planning_sheet
+        WHERE office_id = @office_id
+          AND internal_work_order_id = @internal_work_order_id
+          AND operation_id = @operation_id
+          AND is_active = TRUE
+        ORDER BY created_on DESC
+        LIMIT 1";  // ✅ Get latest target if multiple exist
+
+            using var cmd = new NpgsqlCommand(query, conn);
+            cmd.Parameters.AddWithValue("@office_id", officeId);
+            cmd.Parameters.AddWithValue("@internal_work_order_id", internalWorkOrderId);
+            cmd.Parameters.AddWithValue("@operation_id", operationId);
+
+            var result = await cmd.ExecuteScalarAsync();
+            if (result != null && result != DBNull.Value)
+                target = Convert.ToInt32(result);
+
+            if (target == null)
+                return NotFound(new { message = $"No target found for officeId={officeId}, internalWorkOrderId={internalWorkOrderId}, operationId={operationId}" });
+
+            return Ok(new { Target = target });
+        }
+
     }
 }
