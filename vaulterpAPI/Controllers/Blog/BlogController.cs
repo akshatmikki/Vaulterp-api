@@ -1,11 +1,11 @@
-﻿git using Microsoft.AspNetCore.Mvc;
+﻿using Microsoft.AspNetCore.Mvc;
 using Npgsql;
 using NpgsqlTypes;
 using System.Reflection;
 using vaulterpAPI.Models;
 using vaulterpAPI.Models.Blog;
 
-namespace vaulterpAPI.Controllers
+namespace vaulterpAPI.Controllers.Blog
 {
     [ApiController]
     [Route("api/blogs")]
@@ -287,99 +287,236 @@ namespace vaulterpAPI.Controllers
         }
 
 
+        //[HttpPost("CreateStructuredBlog")]
+        //[RequestSizeLimit(50_000_000)]
+        //public async Task<IActionResult> CreateStructuredBlog([FromForm] BlogDto model)
+        //{
+        //    try
+        //    {
+        //        if (string.IsNullOrWhiteSpace(model.Title))
+        //            return BadRequest("Title is required");
+
+        //        if (string.IsNullOrWhiteSpace(model.Slug))
+        //            return BadRequest("Slug is required");
+
+        //        if (string.IsNullOrWhiteSpace(model.SectionsJson))
+        //            return BadRequest("Structured content (SectionsJson) is required");
+
+        //        // ✅ NEW: Validate structured JSON
+        //        if (!BlogContentValidator.IsValidStructuredContent(model.SectionsJson))
+        //            return BadRequest("Invalid structured blog format");
+
+        //        // 🔹 Optional Featured Image Upload (same as old logic)
+        //        string featuredImagePath = null;
+
+        //        if (model.Image != null)
+        //        {
+        //            var uploadsFolder = Path.Combine(
+        //                Directory.GetCurrentDirectory(),
+        //                "wwwroot",
+        //                "Assets",
+        //                "Blogsimage"
+        //            );
+
+        //            if (!Directory.Exists(uploadsFolder))
+        //                Directory.CreateDirectory(uploadsFolder);
+
+        //            var fileName = Guid.NewGuid() + Path.GetExtension(model.Image.FileName);
+        //            var filePath = Path.Combine(uploadsFolder, fileName);
+
+        //            using (var stream = new FileStream(filePath, FileMode.Create))
+        //            {
+        //                await model.Image.CopyToAsync(stream);
+        //            }
+
+        //            featuredImagePath = $"https://admin.urest.in:8089/Assets/Blogsimage/{fileName}";
+        //        }
+
+        //        // 🔹 Final Content (Structured JSON)
+        //        string finalContent = model.SectionsJson;
+
+        //        using var conn = new Npgsql.NpgsqlConnection(GetConnectionString());
+
+        //        using var cmd = new Npgsql.NpgsqlCommand(@"
+        //    INSERT INTO clinexy.blogs
+        //    (id, title, slug, content, author_id, author_name, 
+        //     featured_image, tags, status, views, likes, created_at, updated_at)
+        //    VALUES
+        //    (@id, @title, @slug, @content, @author_id, @author_name, 
+        //     @featured_image, @tags, @status, 0, 0, NOW(), NOW())
+        //    RETURNING id
+        //", conn);
+
+        //        var blogId = Guid.NewGuid();
+
+        //        cmd.Parameters.AddWithValue("@id", blogId);
+        //        cmd.Parameters.AddWithValue("@title", model.Title);
+        //        cmd.Parameters.AddWithValue("@slug", model.Slug);
+
+        //        cmd.Parameters.AddWithValue(
+        //            "@content",
+        //            NpgsqlTypes.NpgsqlDbType.Jsonb,
+        //            finalContent
+        //        );
+
+        //        cmd.Parameters.AddWithValue("@author_id",
+        //            (object?)model.AuthorId ?? DBNull.Value);
+
+        //        cmd.Parameters.AddWithValue("@author_name",
+        //            (object?)model.AuthorName ?? DBNull.Value);
+
+        //        cmd.Parameters.AddWithValue("@featured_image",
+        //            (object?)featuredImagePath ?? DBNull.Value);
+
+        //        cmd.Parameters.AddWithValue("@tags",
+        //            model.Tags ?? Array.Empty<string>());
+
+        //        cmd.Parameters.AddWithValue("@status",
+        //            string.IsNullOrEmpty(model.Status) ? "draft" : model.Status);
+
+        //        await conn.OpenAsync();
+        //        var insertedId = await cmd.ExecuteScalarAsync();
+
+        //        return Ok(new
+        //        {
+        //            message = "Structured blog created successfully",
+        //            blogId = insertedId
+        //        });
+        //    }
+        //    catch (Exception ex)
+        //    {
+        //        return StatusCode(500, new
+        //        {
+        //            message = "Failed to create structured blog",
+        //            error = ex.Message
+        //        });
+        //    }
+        //}
+
+        //public static class BlogContentValidator
+        //{
+        //    public static bool IsValidStructuredContent(string json)
+        //    {
+        //        if (string.IsNullOrWhiteSpace(json))
+        //            return false;
+
+        //        try
+        //        {
+        //            var doc = System.Text.Json.JsonDocument.Parse(json);
+
+        //            if (!doc.RootElement.TryGetProperty("type", out var typeProp))
+        //                return false;
+
+        //            if (typeProp.GetString() != "structured")
+        //                return false;
+
+        //            if (!doc.RootElement.TryGetProperty("sections", out var sectionsProp))
+        //                return false;
+
+        //            if (sectionsProp.ValueKind != System.Text.Json.JsonValueKind.Array)
+        //                return false;
+
+        //            return true;
+        //        }
+        //        catch
+        //        {
+        //            return false;
+        //        }
+        //    }
+        //}
+
+        [HttpPost("UploadSectionImage")]
+        [RequestSizeLimit(10_000_000)]
+        public async Task<IActionResult> UploadSectionImage(IFormFile image)
+        {
+            if (image == null || image.Length == 0)
+                return BadRequest("No image provided");
+
+            var uploadsFolder = Path.Combine(
+                Directory.GetCurrentDirectory(), "wwwroot", "Assets", "Blogsimage"
+            );
+
+            if (!Directory.Exists(uploadsFolder))
+                Directory.CreateDirectory(uploadsFolder);
+
+            var fileName = Guid.NewGuid() + Path.GetExtension(image.FileName);
+            var filePath = Path.Combine(uploadsFolder, fileName);
+
+            using (var stream = new FileStream(filePath, FileMode.Create))
+                await image.CopyToAsync(stream);
+
+            return Ok(new
+            {
+                url = $"https://admin.urest.in:8089/Assets/Blogsimage/{fileName}"
+            });
+        }
+
+        // ─────────────────────────────────────────
+        // API 2: Create Structured Blog
+        // POST /api/Blog/CreateStructuredBlog
+        // ─────────────────────────────────────────
         [HttpPost("CreateStructuredBlog")]
-        [RequestSizeLimit(50_000_000)]
-        public async Task<IActionResult> CreateStructuredBlog([FromForm] BlogDto model)
+        public async Task<IActionResult> CreateStructuredBlog([FromBody] StructuredBlogRequest model)
         {
             try
             {
+                // ── Validations ──
                 if (string.IsNullOrWhiteSpace(model.Title))
                     return BadRequest("Title is required");
 
                 if (string.IsNullOrWhiteSpace(model.Slug))
                     return BadRequest("Slug is required");
 
-                if (string.IsNullOrWhiteSpace(model.SectionsJson))
-                    return BadRequest("Structured content (SectionsJson) is required");
+                if (model.Sections == null || model.Sections.Count == 0)
+                    return BadRequest("At least one section is required");
 
-                // ✅ NEW: Validate structured JSON
-                if (!BlogContentValidator.IsValidStructuredContent(model.SectionsJson))
-                    return BadRequest("Invalid structured blog format");
+                // ── First section image = featured image ──
+                string? featuredImage = model.Sections[0].ImageUrl;
 
-                // 🔹 Optional Featured Image Upload (same as old logic)
-                string featuredImagePath = null;
-
-                if (model.Image != null)
+                // ── Build structured JSON ──
+                var structuredContent = new
                 {
-                    var uploadsFolder = Path.Combine(
-                        Directory.GetCurrentDirectory(),
-                        "wwwroot",
-                        "Assets",
-                        "Blogsimage"
-                    );
-
-                    if (!Directory.Exists(uploadsFolder))
-                        Directory.CreateDirectory(uploadsFolder);
-
-                    var fileName = Guid.NewGuid() + Path.GetExtension(model.Image.FileName);
-                    var filePath = Path.Combine(uploadsFolder, fileName);
-
-                    using (var stream = new FileStream(filePath, FileMode.Create))
+                    type = "structured",
+                    sections = model.Sections.Select((s, i) => new
                     {
-                        await model.Image.CopyToAsync(stream);
-                    }
+                        order = i + 1,
+                        imageUrl = s.ImageUrl,
+                        heading = s.Heading,
+                        text = s.Text
+                    })
+                };
 
-                    featuredImagePath = $"https://admin.urest.in:8089/Assets/Blogsimage/{fileName}";
-                }
+                string finalContent = System.Text.Json.JsonSerializer.Serialize(structuredContent);
 
-                // 🔹 Final Content (Structured JSON)
-                string finalContent = model.SectionsJson;
-
+                // ── Insert into DB ──
                 using var conn = new Npgsql.NpgsqlConnection(GetConnectionString());
 
                 using var cmd = new Npgsql.NpgsqlCommand(@"
-            INSERT INTO clinexy.blogs
-            (id, title, slug, content, author_id, author_name, 
-             featured_image, tags, status, views, likes, created_at, updated_at)
-            VALUES
-            (@id, @title, @slug, @content, @author_id, @author_name, 
-             @featured_image, @tags, @status, 0, 0, NOW(), NOW())
-            RETURNING id
-        ", conn);
+                INSERT INTO clinexy.blogs
+                (id, title, slug, content, author_id, author_name, featured_image, tags, status, views, likes, created_at, updated_at)
+                VALUES
+                (@id, @title, @slug, @content, @author_id, @author_name, @featured_image, @tags, @status, 0, 0, NOW(), NOW())
+                RETURNING id
+            ", conn);
 
                 var blogId = Guid.NewGuid();
 
                 cmd.Parameters.AddWithValue("@id", blogId);
                 cmd.Parameters.AddWithValue("@title", model.Title);
                 cmd.Parameters.AddWithValue("@slug", model.Slug);
-
-                cmd.Parameters.AddWithValue(
-                    "@content",
-                    NpgsqlTypes.NpgsqlDbType.Jsonb,
-                    finalContent
-                );
-
-                cmd.Parameters.AddWithValue("@author_id",
-                    (object?)model.AuthorId ?? DBNull.Value);
-
-                cmd.Parameters.AddWithValue("@author_name",
-                    (object?)model.AuthorName ?? DBNull.Value);
-
-                cmd.Parameters.AddWithValue("@featured_image",
-                    (object?)featuredImagePath ?? DBNull.Value);
-
-                cmd.Parameters.AddWithValue("@tags",
-                    model.Tags ?? Array.Empty<string>());
-
-                cmd.Parameters.AddWithValue("@status",
-                    string.IsNullOrEmpty(model.Status) ? "draft" : model.Status);
+                cmd.Parameters.AddWithValue("@content", NpgsqlTypes.NpgsqlDbType.Jsonb, finalContent);
+                cmd.Parameters.AddWithValue("@author_id", (object?)model.AuthorId ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("@author_name", (object?)model.AuthorName ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("@featured_image", (object?)featuredImage ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("@tags", (object?)model.Tags ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("@status", string.IsNullOrEmpty(model.Status) ? "draft" : model.Status);
 
                 await conn.OpenAsync();
                 var insertedId = await cmd.ExecuteScalarAsync();
 
                 return Ok(new
                 {
-                    message = "Structured blog created successfully",
+                    message = "Blog created successfully",
                     blogId = insertedId
                 });
             }
@@ -387,45 +524,214 @@ namespace vaulterpAPI.Controllers
             {
                 return StatusCode(500, new
                 {
-                    message = "Failed to create structured blog",
+                    message = "Failed to create blog",
                     error = ex.Message
                 });
             }
         }
 
-        public static class BlogContentValidator
+        // ─────────────────────────────────────────
+        // GET Single Blog by Slug
+        // GET /api/Blog/GetBlog/{slug}
+        // ─────────────────────────────────────────
+        [HttpGet("GetBlog/{slug}")]
+        public async Task<IActionResult> GetBlog(string slug)
         {
-            public static bool IsValidStructuredContent(string json)
+            try
             {
-                if (string.IsNullOrWhiteSpace(json))
-                    return false;
+                using var conn = new Npgsql.NpgsqlConnection(GetConnectionString());
+                using var cmd = new Npgsql.NpgsqlCommand(@"
+            SELECT id, title, slug, content, author_id, author_name, 
+                   featured_image, tags, status, views, likes, created_at
+            FROM clinexy.blogs
+            WHERE slug = @slug
+        ", conn);
 
-                try
+                cmd.Parameters.AddWithValue("@slug", slug);
+                await conn.OpenAsync();
+
+                using var reader = await cmd.ExecuteReaderAsync();
+
+                if (!await reader.ReadAsync())
+                    return NotFound(new { message = "Blog not found" });
+
+                // Parse the JSONB content column
+                var contentJson = reader.GetString(3);
+                var content = System.Text.Json.JsonSerializer.Deserialize<StructuredContent>(contentJson);
+
+                return Ok(new
                 {
-                    var doc = System.Text.Json.JsonDocument.Parse(json);
+                    id = reader.GetGuid(0),
+                    title = reader.GetString(1),
+                    slug = reader.GetString(2),
+                    authorId = reader.IsDBNull(4) ? null : reader.GetValue(4),
+                    authorName = reader.IsDBNull(5) ? null : reader.GetString(5),
+                    featuredImage = reader.IsDBNull(6) ? null : reader.GetString(6),
+                    tags = reader.IsDBNull(7) ? null : reader.GetValue(7),
+                    status = reader.GetString(8),
+                    views = reader.GetInt32(9),
+                    likes = reader.GetInt32(10),
+                    createdAt = reader.GetDateTime(11),
+                    sections = content?.Sections  // ✅ typed list with image+heading+text
+                });
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new { message = "Failed to fetch blog", error = ex.Message });
+            }
+        }
 
-                    if (!doc.RootElement.TryGetProperty("type", out var typeProp))
-                        return false;
+        // ─────────────────────────────────────────
+        // GET All Blogs with full sections
+        // GET /api/Blog/GetAllBlogs
+        // ─────────────────────────────────────────
+        [HttpGet("GetAllBlogs")]
+        public async Task<IActionResult> GetAllBlogs()
+        {
+            try
+            {
+                using var conn = new Npgsql.NpgsqlConnection(GetConnectionString());
+                using var cmd = new Npgsql.NpgsqlCommand(@"
+            SELECT id, title, slug, content, author_id, author_name, 
+                   featured_image, tags, status, views, likes, created_at
+            FROM clinexy.blogs
+            ORDER BY created_at DESC
+        ", conn);
 
-                    if (typeProp.GetString() != "structured")
-                        return false;
+                await conn.OpenAsync();
+                using var reader = await cmd.ExecuteReaderAsync();
 
-                    if (!doc.RootElement.TryGetProperty("sections", out var sectionsProp))
-                        return false;
+                var blogs = new List<object>();
 
-                    if (sectionsProp.ValueKind != System.Text.Json.JsonValueKind.Array)
-                        return false;
-
-                    return true;
-                }
-                catch
+                while (await reader.ReadAsync())
                 {
-                    return false;
+                    // Parse sections from JSONB content column
+                    var contentJson = reader.GetString(3);
+                    var content = System.Text.Json.JsonSerializer.Deserialize<StructuredContent>(contentJson);
+
+                    blogs.Add(new
+                    {
+                        id = reader.GetGuid(0),
+                        title = reader.GetString(1),
+                        slug = reader.GetString(2),
+                        authorId = reader.IsDBNull(4) ? null : reader.GetValue(4),
+                        authorName = reader.IsDBNull(5) ? null : reader.GetString(5),
+                        featuredImage = reader.IsDBNull(6) ? null : reader.GetString(6),
+                        tags = reader.IsDBNull(7) ? null : reader.GetValue(7),
+                        status = reader.GetString(8),
+                        views = reader.GetInt32(9),
+                        likes = reader.GetInt32(10),
+                        createdAt = reader.GetDateTime(11),
+                        sections = content?.Sections  // ✅ full sections included
+                    });
                 }
+
+                return Ok(new
+                {
+                    total = blogs.Count,
+                    blogs
+                });
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new { message = "Failed to fetch blogs", error = ex.Message });
+            }
+        }
+
+        [HttpPut("UpdateBlog/{id}")]
+        public async Task<IActionResult> UpdateBlog(Guid id, [FromBody] StructuredBlogRequest model)
+        {
+            try
+            {
+                // ── Validations ──
+                if (string.IsNullOrWhiteSpace(model.Title))
+                    return BadRequest("Title is required");
+
+                if (string.IsNullOrWhiteSpace(model.Slug))
+                    return BadRequest("Slug is required");
+
+                if (model.Sections == null || model.Sections.Count == 0)
+                    return BadRequest("At least one section is required");
+
+                // ── Featured Image ──
+                string? featuredImage = !string.IsNullOrEmpty(model.FeaturedImage)
+                    ? model.FeaturedImage
+                    : model.Sections[0].ImageUrl;
+
+                // ── Build structured JSON ──
+                var structuredContent = new
+                {
+                    type = "structured",
+                    sections = model.Sections.Select((s, i) => new
+                    {
+                        order = i + 1,
+                        imageUrl = s.ImageUrl,
+                        heading = s.Heading,
+                        text = s.Text
+                    })
+                };
+
+                string finalContent = System.Text.Json.JsonSerializer.Serialize(structuredContent);
+
+                // ── Update in DB ──
+                using var conn = new Npgsql.NpgsqlConnection(GetConnectionString());
+                using var cmd = new Npgsql.NpgsqlCommand(@"
+            UPDATE clinexy.blogs
+            SET title          = @title,
+                slug           = @slug,
+                content        = @content,
+                author_id      = @author_id,
+                author_name    = @author_name,
+                featured_image = @featured_image,
+                tags           = @tags,
+                status         = @status,
+                updated_at     = NOW()
+            WHERE id = @id
+            RETURNING id
+        ", conn);
+
+                cmd.Parameters.AddWithValue("@id", id);
+                cmd.Parameters.AddWithValue("@title", model.Title);
+                cmd.Parameters.AddWithValue("@slug", model.Slug);
+                cmd.Parameters.AddWithValue("@content", NpgsqlTypes.NpgsqlDbType.Jsonb, finalContent);
+                cmd.Parameters.AddWithValue("@author_id", (object?)model.AuthorId ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("@author_name", (object?)model.AuthorName ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("@featured_image", (object?)featuredImage ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("@tags", (object?)model.Tags ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("@status", string.IsNullOrEmpty(model.Status) ? "draft" : model.Status);
+
+                await conn.OpenAsync();
+                var updatedId = await cmd.ExecuteScalarAsync();
+
+                if (updatedId == null)
+                    return NotFound(new { message = "Blog not found" });
+
+                return Ok(new
+                {
+                    message = "Blog updated successfully",
+                    blogId = updatedId
+                });
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new
+                {
+                    message = "Failed to update blog",
+                    error = ex.Message
+                });
             }
         }
 
 
 
+
+
+
+
+
+
+
     }
+
 }
+
