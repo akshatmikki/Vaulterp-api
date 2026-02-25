@@ -29,19 +29,12 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
 // 🌐 CORS
 builder.Services.AddCors(options =>
 {
-    options.AddPolicy("AllowReactApp", policy =>
+    options.AddPolicy("AllowAll", policy =>
     {
-        policy.WithOrigins(
-            "http://localhost:5173",
-            "https://vault-erp.vercel.app",
-            "http://localhost:49816",
-            "https://admin.urest.in:8096",
-            "https://admin.urest.in:8094",
-            "http://localhost:57858"
-        )
-        .AllowAnyHeader()
-        .AllowAnyMethod()
-        .AllowCredentials();
+        policy
+            .AllowAnyOrigin()
+            .AllowAnyHeader()
+            .AllowAnyMethod();
     });
 });
 
@@ -50,7 +43,7 @@ var app = builder.Build();
 // =========================
 // Configure Middleware
 // =========================
-app.UseCors("AllowReactApp");
+app.UseCors("AllowAll");
 app.UseSwagger();
 app.UseSwaggerUI();
 app.UseStaticFiles(); // already there in most ASP.NET projects
