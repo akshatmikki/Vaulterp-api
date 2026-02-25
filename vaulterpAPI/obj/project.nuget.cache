@@ -1,8 +1,8 @@
 {
   "version": 2,
-  "dgSpecHash": "+BZy734F25E=",
+  "dgSpecHash": "L8DJyuAHzSM=",
   "success": true,
-  "projectFilePath": "C:\\Users\\aksha\\source\\repos\\vaulterpAPI\\vaulterpAPI\\vaulterpAPI.csproj",
+  "projectFilePath": "C:\\Users\\aksha\\source\\repos\\vaulterpAPIs\\vaulterpAPI\\vaulterpAPI\\vaulterpAPI.csproj",
   "expectedPackageFiles": [
     "C:\\Users\\aksha\\.nuget\\packages\\azure.core\\1.25.0\\azure.core.1.25.0.nupkg.sha512",
     "C:\\Users\\aksha\\.nuget\\packages\\azure.identity\\1.7.0\\azure.identity.1.7.0.nupkg.sha512",
@@ -62,9 +62,9 @@
       "code": "NU1903",
       "level": "Warning",
       "message": "Package 'Microsoft.Data.SqlClient' 5.1.1 has a known high severity vulnerability, https://github.com/advisories/GHSA-98g6-xh36-x2p7",
-      "projectPath": "C:\\Users\\aksha\\source\\repos\\vaulterpAPI\\vaulterpAPI\\vaulterpAPI.csproj",
+      "projectPath": "C:\\Users\\aksha\\source\\repos\\vaulterpAPIs\\vaulterpAPI\\vaulterpAPI\\vaulterpAPI.csproj",
       "warningLevel": 1,
-      "filePath": "C:\\Users\\aksha\\source\\repos\\vaulterpAPI\\vaulterpAPI\\vaulterpAPI.csproj",
+      "filePath": "C:\\Users\\aksha\\source\\repos\\vaulterpAPIs\\vaulterpAPI\\vaulterpAPI\\vaulterpAPI.csproj",
       "libraryId": "Microsoft.Data.SqlClient",
       "targetGraphs": [
         "net6.0"
